@@ -1,0 +1,4 @@
+# file: /nix/store/64jhjg266ps5q9z64kscg5wck44sr8mn-python3-3.13.17-env/lib/python3.13/xml/dom/xmlbuilder.py
+# hypothesis_version: 6.151.10
+
+['-', '/', 'DOMBuilder', 'DOMEntityResolver', 'DOMInputSource', '_', '_opener', 'baseURI', 'byteStream', 'cdata_sections', 'characterStream', 'charset', 'comments', 'encoding', 'entities', 'feature %s not known', 'infoset', 'namespaces', 'not a legal action', 'publicId', 'stringData', 'systemId', 'unknown feature: ', 'validate_if_schema', 'validation']

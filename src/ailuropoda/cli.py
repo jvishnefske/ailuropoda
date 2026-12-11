@@ -45,7 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         metavar="FILE",
         help="read a FileDescriptorSet (protoc --include_imports --descriptor_set_out) instead of running protoc; "
-        "positional arguments then name the files in the set to generate (default: all)",
+        "positional arguments then name the files in the set to generate (default: those no other file imports)",
     )
     parser.add_argument("--no-cmake", action="store_true", help="do not write CMakeLists.txt")
     parser.add_argument(
@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
             if not args.descriptor_set.is_file():
                 raise SchemaError(f"descriptor set not found: {args.descriptor_set}")
             requested = [path.as_posix() for path in args.proto_files] or None
-            schema = load_schema(args.descriptor_set.read_bytes(), requested, defaults)
+            schema = load_schema(args.descriptor_set.read_bytes(), requested, defaults, generate_imports=True)
         elif args.proto_files:
             schema = load_proto_files(args.proto_files, args.proto_path, defaults, args.protoc)
         else:

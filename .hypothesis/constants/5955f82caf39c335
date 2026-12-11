@@ -1,0 +1,4 @@
+# file: /nix/store/64jhjg266ps5q9z64kscg5wck44sr8mn-python3-3.13.17-env/lib/python3.13/bdb.py
+# hypothesis_version: 6.151.10
+
+['\n\tstop only if %s', '%s(%r)', '()', ')', '+++', '+++ call', '+++ exception', '+++ return', '->', ':', ': ', '<', '<lambda>', '<string>', '>', '???', 'Bdb', 'BdbQuit', 'Breakpoint', '__name__', '__return__', 'bar returned', 'bar(', 'c_call', 'c_exception', 'c_return', 'call', 'del  ', 'exception', 'exec', 'f_lineno', 'foo(', 'keep ', 'line', 'no   ', 'opcode', 'return', 's', 'yes  ']

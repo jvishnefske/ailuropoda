@@ -1,0 +1,4 @@
+# file: /nix/store/64jhjg266ps5q9z64kscg5wck44sr8mn-python3-3.13.17-env/lib/python3.13/multiprocessing/process.py
+# hypothesis_version: 6.151.10
+
+['-', '/mp', ':', '<%s>', 'BaseProcess', 'MainProcess', 'Process %s:\n', 'SIG', '_', 'active_children', 'authkey', 'closed', 'current_process', 'daemon', 'exitcode=%s', 'initial', 'name=%r', 'parent=%s', 'parent_process', 'pid=%s', 'process not started', 'semprefix', 'started', 'stopped', 'unknown']
