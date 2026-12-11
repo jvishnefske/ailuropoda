@@ -4,8 +4,8 @@
 # Uses only what `pip install ailuropoda` provides: the `ailuropoda` and
 # `protoc-gen-ailuropoda` entry points, the packaged ailuropoda.proto, and
 # the protoc bundled with grpcio-tools. Generates code through both entry
-# points, checks they agree, and compiles the result against the system
-# TinyCBOR with warnings as errors.
+# points and checks they agree. Compiling and running the generated C is the
+# job of the test suite (make test), not of this script.
 set -euo pipefail
 
 protos=$(cd "$(dirname "$0")/../tests/protos" && pwd)
@@ -31,9 +31,8 @@ for name in kitchen common legacy editions google/protobuf/timestamp; do
     cmp "cli/$name.cbor.c" "plugin/$name.cbor.c"
 done
 
-read -r -a tinycbor_cflags <<<"$(pkg-config --cflags tinycbor)"
-find cli plugin -name '*.c' -print0 | while IFS= read -r -d '' source; do
-    gcc -std=c99 -Wall -Wextra -Werror -I"$(dirname "$source" | cut -d/ -f1)" "${tinycbor_cflags[@]}" \
-        -c "$source" -o /dev/null
-done
+# The runtime sources are package data too.
+test -s cli/ailuropoda_cbor.c
+test -s cli/ailuropoda_cbor.h
+test -s cli/CMakeLists.txt
 echo "package smoke test passed"
