@@ -78,6 +78,9 @@ class Defaults:
     max_count: int | None = None
 
 
+NO_DEFAULTS = Defaults()
+
+
 # ---------------------------------------------------------------------------
 # Running protoc
 # ---------------------------------------------------------------------------
@@ -100,9 +103,7 @@ def find_protoc(explicit: str | None = None) -> list[str]:
         return [on_path]
     if importlib.util.find_spec("grpc_tools") is not None:
         return [sys.executable, "-m", "grpc_tools.protoc"]
-    raise SchemaError(
-        "no protobuf compiler found: install protoc, install the grpcio-tools package, or pass --protoc"
-    )
+    raise SchemaError("no protobuf compiler found: install protoc, install the grpcio-tools package, or pass --protoc")
 
 
 def _bundled_include_dirs(command: list[str]) -> list[Path]:
@@ -246,8 +247,9 @@ def _is_options_file(file_proto) -> bool:
 
 
 class _Builder:
-    def __init__(self, descriptor_set: bytes, requested: list[str] | None, defaults: Defaults):
+    def __init__(self, descriptor_set: bytes, requested: list[str] | None, defaults: Defaults, generate_imports: bool):
         self.defaults = defaults
+        self.generate_imports = generate_imports
         self.errors: list[str] = []
         self.field_failures: dict[str, list[str]] = {}
         self.schema = Schema()
@@ -269,7 +271,9 @@ class _Builder:
             self._index_messages(prefix, file_proto.message_type)
 
         if requested is None:
-            requested = [n for n, p in self.protos.items() if self._is_schema_file(n, p, False)]
+            # the roots: schema files that no other file in the set imports
+            imported = {d for p in self.protos.values() for d in p.dependency}
+            requested = [n for n, p in self.protos.items() if n not in imported and self._is_schema_file(n, p, False)]
         for name in requested:
             if name not in self.protos:
                 raise SchemaError(f"{name} is not in the descriptor set")
@@ -369,7 +373,7 @@ class _Builder:
             name=name,
             package=descriptor.package,
             dependencies=[d for d in file_proto.dependency if d in self.order],
-            generate=name in self.requested,
+            generate=self.generate_imports or name in self.requested,
         )
         self.schema.files[name] = file
         for enum in descriptor.enum_types_by_name.values():
@@ -581,26 +585,25 @@ class _Builder:
 def load_schema(
     descriptor_set: bytes,
     requested: list[str] | None = None,
-    defaults: Defaults = Defaults(),
+    defaults: Defaults = NO_DEFAULTS,
+    generate_imports: bool = False,
 ) -> Schema:
     """Build the schema IR from a serialized ``FileDescriptorSet``.
 
-    ``requested`` names the files to generate code for; their imports are
-    loaded as well but marked ``generate=False``. With ``None`` every schema
-    file in the set is generated.
+    ``requested`` names the files to generate code for; ``None`` means the
+    files of the set that no other file imports. Their imports are loaded as
+    well and marked ``generate`` only with ``generate_imports`` (a protoc
+    plugin must not: protoc tells it exactly which files to write).
     """
-    return _Builder(descriptor_set, requested, defaults).build()
+    return _Builder(descriptor_set, requested, defaults, generate_imports).build()
 
 
 def load_proto_files(
     proto_files: list[Path],
     include_dirs: list[Path],
-    defaults: Defaults = Defaults(),
+    defaults: Defaults = NO_DEFAULTS,
     protoc: str | None = None,
 ) -> Schema:
     """Compile ``proto_files`` with protoc and build the IR for them and their imports."""
     descriptor_set, names = compile_protos(proto_files, include_dirs, protoc)
-    schema = load_schema(descriptor_set, names, defaults)
-    for file in schema.files.values():
-        file.generate = True
-    return schema
+    return load_schema(descriptor_set, names, defaults, generate_imports=True)

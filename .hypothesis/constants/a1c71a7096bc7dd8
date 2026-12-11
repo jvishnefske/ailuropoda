@@ -1,0 +1,4 @@
+# file: /nix/store/64jhjg266ps5q9z64kscg5wck44sr8mn-python3-3.13.17-env/lib/python3.13/queue.py
+# hypothesis_version: 6.151.10
+
+[0.0, 'Empty', 'Full', 'LifoQueue', 'PriorityQueue', 'Queue', 'ShutDown', 'SimpleQueue']

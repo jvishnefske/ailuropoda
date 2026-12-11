@@ -205,6 +205,11 @@ CborError ailuropoda_type_error(const CborValue *it)
 
 CborError ailuropoda_skip(CborValue *it)
 {
+    /* TinyCBOR iterates a tag and its content as two steps. */
+    CborError err = cbor_value_skip_tag(it);
+    if (err != CborNoError) {
+        return err;
+    }
     if (cbor_value_at_end(it) || !cbor_value_is_valid(it)) {
         return CborErrorUnexpectedEOF;
     }

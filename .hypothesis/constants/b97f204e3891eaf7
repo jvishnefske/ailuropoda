@@ -1,0 +1,4 @@
+# file: /home/j/src/ailuropoda/src/ailuropoda/cli.py
+# hypothesis_version: 6.151.10
+
+['*', '--default-max-count', '--default-max-length', '--default-max-size', '--descriptor-set', '--keys', '--no-cmake', '--output-dir', '--print-proto-path', '--proto-path', '--protoc', '--version', '-I', '-o', 'DIR', 'FILE', 'FILE.proto', 'N', 'PATH', 'ailuropoda', 'append', 'default: %(default)s', 'generated_cbor', 'number', 'proto_files', 'schema files', 'store_true', 'version']

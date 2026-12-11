@@ -75,6 +75,7 @@ class CGenerator:
         self.env = Environment(
             loader=FileSystemLoader(TEMPLATE_DIR),
             keep_trailing_newline=True,
+            trim_blocks=True,
             undefined=StrictUndefined,
         )
 

@@ -1,0 +1,4 @@
+# file: /nix/store/64jhjg266ps5q9z64kscg5wck44sr8mn-python3-3.13.17-env/lib/python3.13/sqlite3/dbapi2.py
+# hypothesis_version: 6.151.10
+
+[b' ', b'-', b'.', b':', '.', '2.0', 'date', 'date adapter', 'date converter', 'datetime adapter', 'qmark', 'timestamp', 'timestamp converter', 'version', 'version_info', '{:0<6.6}']

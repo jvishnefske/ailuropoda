@@ -1,0 +1,4 @@
+# file: /home/j/src/ailuropoda/src/ailuropoda/schema.py
+# hypothesis_version: 6.151.10
+
+['bool', 'bytes', 'double', 'enum', 'float', 'int32', 'int64', 'map', 'message', 'oneof', 'optional', 'repeated', 'required', 'singular', 'string', 'uint32', 'uint64']

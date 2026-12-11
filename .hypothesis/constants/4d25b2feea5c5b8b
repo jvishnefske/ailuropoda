@@ -1,0 +1,4 @@
+# file: /nix/store/64jhjg266ps5q9z64kscg5wck44sr8mn-python3-3.13.17-env/lib/python3.13/posixpath.py
+# hypothesis_version: 6.151.10
+
+[b'$', b'.', b'..', b'/', b'{', b'}', b'~', '$', '.', '..', '/', '/bin:/usr/bin', '/dev/null', ':', 'ALLOW_MISSING', 'HOME', '\\$(\\w+|\\{[^}]*\\}?)', 'abspath', 'altsep', 'basename', 'commonpath', 'commonprefix', 'curdir', 'darwin', 'defpath', 'devnull', 'dirname', 'environb', 'exists', 'expanduser', 'expandvars', 'extsep', 'getatime', 'getctime', 'getmtime', 'getsize', 'isabs', 'isdevdrive', 'isdir', 'isfile', 'isjunction', 'islink', 'ismount', 'join', 'lexists', 'no path specified', 'normcase', 'normpath', 'pardir', 'pathsep', 'realpath', 'relpath', 'samefile', 'sameopenfile', 'samestat', 'sep', 'split', 'splitdrive', 'splitext', 'splitroot', 'vxworks', '{', '}', '~']

@@ -1,0 +1,4 @@
+# file: /home/j/src/ailuropoda/src/ailuropoda/frontend.py
+# hypothesis_version: 6.151.10
+
+['\x00', ' -> ', '--include_imports', '-m', '.', '.google.protobuf.', '0.0', '; ', 'AILUROPODA_PROTOC', 'NOT_SET', '_', '_proto', 'ailuropoda-', 'ailuropoda.field', 'case', 'google.protobuf.Any', 'grpc_tools', 'grpc_tools.protoc', 'is_repeated', 'is_required', 'json_name', 'key', 'map', 'max_count', 'max_key_length', 'max_length', 'max_size', 'name', 'nanopb', 'number', 'proto', 'protoc', 'repeated field', 'schema.binpb', 'value']

@@ -1,42 +1,70 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "ailuropoda"
-version = "0.2.0"
-description = "Automates CBOR serialization/deserialization for C structs"
+version = "1.0.0"
+description = "Generates C structs and TinyCBOR encode/decode functions from protobuf schemas"
 readme = "README.md"
 license = { text = "BSD-3-Clause" }
 classifiers = [
     "License :: OSI Approved :: BSD License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Operating System :: POSIX :: Linux",
     "Topic :: Software Development :: Code Generators",
     "Topic :: Software Development :: Embedded Systems",
     "Intended Audience :: Developers",
 ]
-requires-python = ">=3.8"
+requires-python = ">=3.9"
 dependencies = [
     "jinja2>=3.1.6",
-    "pycparser>=2.22",
+    # 5.26 is the first runtime that resolves editions features.
+    "protobuf>=5.26",
+    # Provides a bundled protoc for machines without one on PATH.
+    "grpcio-tools>=1.63",
 ]
 
+[project.urls]
+Repository = "https://github.com/jvishnefske/ailuropoda"
+
 [project.scripts]
-ailuropoda = "ailuropoda.cbor_codegen:main"
+ailuropoda = "ailuropoda.cli:main"
+protoc-gen-ailuropoda = "ailuropoda.plugin:main"
 
 [dependency-groups]
 dev = [
+    "cbor2>=5.6",
     "coverage>=7.6.1",
-    "cppyy>=3.5.0",
+    "hypothesis>=6.100",
     "pytest>=8.3.5",
-    "uv>=0.1.0",
-    "pytest-subprocess>=1.5.0", # Added for running external commands in tests
+    "pytest-cov>=5.0",
+    "ruff>=0.15",
 ]
 
-[tool.pytest.ini_options]
-pythonpath = [".", "src"] # Set project root and src as Python paths for module discovery
+[tool.setuptools.packages.find]
+where = ["src"]
 
-[tool.ruff.lint.per-file-ignores]
-"tests/*" = ["E402"]
+[tool.setuptools.package-data]
+ailuropoda = ["proto/*.proto", "templates/*.jinja", "runtime/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib"]
+
+[tool.coverage.run]
+source = ["ailuropoda"]
+branch = true
+
+[tool.ruff]
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "I", "B", "UP"]

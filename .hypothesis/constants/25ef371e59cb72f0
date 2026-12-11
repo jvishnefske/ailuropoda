@@ -1,0 +1,4 @@
+# file: /nix/store/64jhjg266ps5q9z64kscg5wck44sr8mn-python3-3.13.17-env/lib/python3.13/asyncio/locks.py
+# hypothesis_version: 6.151.10
+
+['Barrier', 'Barrier aborted', 'BoundedSemaphore', 'Condition', 'Event', 'Lock', 'Semaphore', 'broken', 'draining', 'filling', 'locked', 'parties must be >= 1', 'resetting', 'set', 'unlocked', 'unset']
