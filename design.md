@@ -1,123 +1,116 @@
-# Ailuropoda Design Document
+# ailuropoda design
 
 ## Purpose
 
-Ailuropoda is a Python tool that automatically generates CBOR (Concise Binary Object Representation) encode and decode C functions from C header files containing struct definitions. This eliminates manual, error-prone boilerplate code for serialization/deserialization.
+ailuropoda generates C code that encodes and decodes protobuf-defined
+messages as CBOR with TinyCBOR, for targets that want fixed-size structs and
+no allocator. The schema language is protobuf; the wire format is CBOR. The
+mapping between the two is specified in [docs/mapping.md](docs/mapping.md).
 
-## Architecture Overview
+Up to 0.2 the tool parsed C headers with pycparser. That front end was
+removed in 1.0: a C header cannot express presence, field identity, bounds
+or schema evolution, and mapping it onto the same intermediate representation
+would have kept a second, weaker input path alive.
+
+## Architecture
 
 ```
-┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
-│   C Header      │────▶│   pycparser     │────▶│   Jinja2        │
-│   (.h file)     │     │   (AST Parser)  │     │   Templates     │
-└─────────────────┘     └─────────────────┘     └─────────────────┘
-                                                        │
-                                                        ▼
-                                                ┌─────────────────┐
-                                                │  Generated C    │
-                                                │  - .h header    │
-                                                │  - .c source    │
-                                                │  - CMakeLists   │
-                                                └─────────────────┘
+ .proto files                         protoc --ailuropoda_out
+      |                                        |
+      v                                        v
+  protoc (PATH or grpcio-tools)        CodeGeneratorRequest
+      |  FileDescriptorSet                     |
+      +--------------------+-------------------+
+                           v
+                 frontend.py: descriptor pool -> schema IR
+                 (options, presence, bounds, recursion check)
+                           |
+                           v
+                 schema.py: Schema / File / Message / Field / TypeRef
+                           |
+                           v
+                 cgen.py + templates/*.jinja  ->  <name>.cbor.h/.c, CMakeLists.txt
+                 runtime/ailuropoda_cbor.h/.c ->  copied unchanged
 ```
 
-### Components
+| Module | Responsibility |
+|---|---|
+| `frontend.py` | Runs protoc; loads the descriptor set into a private `DescriptorPool` so the protobuf runtime resolves syntax and editions features; reads `(ailuropoda.field)` and `(nanopb)` options; builds the IR; rejects unbounded fields, recursion and unsupported well-known types |
+| `schema.py` | The IR: plain dataclasses with no protobuf dependency. `Kind` (11 value kinds) and `Cardinality` (singular, optional, required, repeated, map, oneof) are the only things the back end switches on |
+| `cgen.py` | IR to C: struct layout, `init_`/`encode_`/`decode_` bodies, key order for the chosen key mode. Jinja templates provide the file skeletons |
+| `runtime/` | Hand-written C helpers shared by all generated code: checked integer/float/string decoding, shortest-form float encoding, UTF-8 validation, map key ordering |
+| `cli.py`, `plugin.py` | The two entry points; both call `load_schema` and `generate` |
 
-1. **Input Parser (pycparser)**: Parses C header files into an Abstract Syntax Tree (AST)
-2. **Code Generator (cbor_codegen.py)**: Traverses AST to identify structs and generate encode/decode functions
-3. **Template Engine (Jinja2)**: Renders C code from templates for consistent output formatting
-4. **Output Generator**: Produces ready-to-compile C files with CMake integration
+Design decisions:
 
-### Data Flow
+- **protoc does the parsing.** No `.proto` grammar is implemented here.
+  Imports, scoping, proto2/proto3/editions semantics, `map` desugaring and
+  option parsing are protoc's; the tool works from descriptors only.
+- **Field numbers as map keys** by default: the same identity protobuf uses,
+  compact and stable under renames. Text keys are an option.
+- **Deterministic output** (RFC 8949 section 4.2.1) by construction: field
+  order is fixed at generation time, map entries are selected in key order
+  at run time, numbers use their shortest form.
+- **Lenient, bounded decoding**: any key order and unknown keys are accepted;
+  every write into the struct is bounds-checked first; errors are returned as
+  `CborError`, never by truncating.
+- **No hidden state**: generated code and runtime have no globals, no
+  allocation and no I/O.
 
-1. User provides C header file with struct definitions
-2. pycparser parses header into AST
-3. Code generator extracts struct definitions and member types
-4. For each struct, generates `encode_<StructName>()` and `decode_<StructName>()` functions
-5. Outputs `cbor_generated.h`, `cbor_generated.c`, and `CMakeLists.txt`
+## Requirements
 
-## MVP Functional Requirements
+Status "verified" means the named tests pass in CI.
 
-### Core Generation (FR-CORE)
+### Front end
 
-- [ ] **FR-CORE-01**: Parse C header files containing struct definitions
-  - Test: `test_cbor_codegen.py::test_parse_simple_struct`
+| ID | Requirement | Verified by |
+|---|---|---|
+| FE-01 | Schema comes from `.proto` files compiled by protoc (PATH or grpcio-tools) | `test_frontend.py::test_bundled_grpcio_tools_compiler_produces_the_same_schema`, `test_find_protoc_*` |
+| FE-02 | Imports, packages and nested types resolve to prefixed C names | `test_package_and_nesting_become_c_name_prefixes`, `test_imported_types_are_resolved_across_files` |
+| FE-03 | proto2, proto3 and edition 2023 presence rules | `test_proto3_presence`, `test_proto2_required_optional_and_defaults`, `test_editions_features_decide_presence` |
+| FE-04 | repeated, map, oneof, groups, reserved | `test_repeated_fields_*`, `test_map_fields_*`, `test_oneof_members`, `test_proto2_group_is_a_nested_message`, `test_reserved_fields_are_ignored` |
+| FE-05 | Capacities from `(ailuropoda.field)`, `(nanopb)` or defaults; none is an error | `test_capacities_come_from_field_options`, `test_nanopb_options_are_accepted`, `test_unbounded_field_is_rejected`, `test_misused_option_is_rejected` |
+| FE-06 | Recursive types are rejected with the cycle | `test_directly_recursive_message_is_rejected`, `test_mutually_recursive_messages_are_rejected`, `test_recursion_through_oneof_is_rejected` |
+| FE-07 | Well-known types: structural mapping or clear rejection | `test_well_known_timestamp_is_a_plain_message`, `test_remaining_well_known_types_*`, `test_unsupported_well_known_type_is_rejected` |
+| FE-08 | Name collisions are errors, not miscompiles | `test_colliding_c_identifiers_are_rejected`, `test_cgen.py::test_member_name_collisions_are_rejected` |
 
-- [ ] **FR-CORE-02**: Generate `encode_<StructName>()` function for each struct
-  - Test: `test_cbor_codegen.py::test_generate_encoder`
+### Generated code
 
-- [ ] **FR-CORE-03**: Generate `decode_<StructName>()` function for each struct
-  - Test: `test_cbor_codegen.py::test_generate_decoder`
+| ID | Requirement | Verified by |
+|---|---|---|
+| GC-01 | Compiles as C99 with `-Wall -Wextra -Werror -Wpedantic -Wshadow -Wconversion`; headers compile as C++ | every integration test (`tests/cbuild.py`), `test_c_api.py::test_generated_headers_compile_as_cpp`, `test_generated_code_compiles_without_sanitizers_at_o2` |
+| GC-02 | Encode then decode returns the same value for every field kind | `tests/integration/c/test_api.c`, `test_roundtrip.py::test_sample_round_trips_through_c` |
+| GC-03 | Bytes match an independent implementation in both directions | `test_golden_bytes_*`, `test_sample_round_trips_through_c` (cbor2 and `tests/model.py`) |
+| GC-04 | Deterministic encoding: sorted keys, shortest integers and floats | `test_shortest_float_form_*`, `GOLDEN` map cases, `test_non_shortest_integer_encodings_are_normalised` |
+| GC-05 | Unknown keys are skipped | `test_unknown_keys_of_any_type_are_skipped`, `test_unknown_text_keys_are_skipped_with_name_keys` |
+| GC-06 | Missing required fields, duplicates, wrong types and out-of-range values are errors | `test_invalid_input_is_rejected`, `test_malformed_bytes_are_rejected` |
+| GC-07 | Oversized input is rejected and never overflows; truncated input is rejected | `test_invalid_input_is_rejected`, `test_every_truncation_of_a_valid_message_is_rejected`, all run under ASan/UBSan |
+| GC-08 | Encoder reports a short buffer and invalid struct contents | `test_encoder_reports_a_buffer_that_is_too_small`, `test_api.c` |
+| GC-09 | No crash or undefined behaviour on arbitrary input | `test_fuzz.py` (hypothesis: valid messages, mutated bytes, random bytes) |
+| GC-10 | Field-name and JSON-name key modes | `test_sample_round_trips_through_c[name/json]`, `test_golden_bytes_with_name_and_json_keys` |
+| GC-11 | proto2 defaults are applied by `init_` and by decoding | `test_api.c::test_proto2_defaults_and_required`, `test_cgen.py::test_proto2_defaults_are_assigned_in_init` |
 
-- [ ] **FR-CORE-04**: Output compilable C code compatible with TinyCBOR library
-  - Test: `tests/integration/test_full_pipeline.py`
+### Interfaces and packaging
 
-### Type Support (FR-TYPE)
+| ID | Requirement | Verified by |
+|---|---|---|
+| IF-01 | `ailuropoda FILE.proto -I DIR --output-dir DIR`; exit status 1 with a message on schema errors | `test_cli.py` |
+| IF-02 | Works as a protoc plugin with real protoc | `test_plugin.py::test_protoc_runs_the_plugin*`, `test_protoc_reports_plugin_errors` |
+| IF-03 | Generated `CMakeLists.txt` builds a linkable library | `test_c_api.py::test_generated_cmake_project_builds_and_runs` |
+| IF-04 | The installed wheel contains templates, runtime and `ailuropoda.proto` and both entry points work | CI job Package (`scripts/package-smoke.sh`) |
+| IF-05 | The README example is real | `test_c_api.py::test_readme_example_builds_and_prints_the_documented_output` |
 
-- [ ] **FR-TYPE-01**: Support basic integer types (int, uint8_t, int32_t, uint64_t, etc.)
-  - Test: `test_cbor_codegen.py::test_integer_types`
+### Non-functional
 
-- [ ] **FR-TYPE-02**: Support floating-point types (float, double)
-  - Test: `test_cbor_codegen.py::test_float_types`
+- Python 3.9 or later; generated code is C99 and needs only TinyCBOR.
+- Line and branch coverage of the Python package is gated in CI
+  (`COVERAGE_FLOOR` in the Makefile).
+- Tool versions are pinned: `flake.lock` for the Nix dev shell,
+  `constraints-ci.txt` for the pip-based Package job, commit SHAs for actions.
 
-- [ ] **FR-TYPE-03**: Support boolean type (bool)
-  - Test: `test_cbor_codegen.py::test_bool_type`
+## Known limits
 
-- [ ] **FR-TYPE-04**: Support fixed-size character arrays (char name[64])
-  - Test: `test_cbor_codegen.py::test_char_array`
-
-- [ ] **FR-TYPE-05**: Support character pointers (char*, const char*)
-  - Test: `test_cbor_codegen.py::test_char_pointer`
-
-- [ ] **FR-TYPE-06**: Support nested structs
-  - Test: `test_cbor_codegen.py::test_nested_struct`
-
-- [ ] **FR-TYPE-07**: Support fixed-size arrays of primitives
-  - Test: `test_cbor_codegen.py::test_primitive_array`
-
-### Build Integration (FR-BUILD)
-
-- [ ] **FR-BUILD-01**: Generate CMakeLists.txt for output directory
-  - Test: Verify CMakeLists.txt exists in output
-
-- [ ] **FR-BUILD-02**: Generated CMake correctly links against TinyCBOR
-  - Test: `tests/integration/test_full_pipeline.py`
-
-### CLI Interface (FR-CLI)
-
-- [ ] **FR-CLI-01**: Accept input header file path as argument
-  - Test: `test_cbor_codegen.py::test_cli_input`
-
-- [ ] **FR-CLI-02**: Accept `--output-dir` option for output directory
-  - Test: `test_cbor_codegen.py::test_cli_output_dir`
-
-- [ ] **FR-CLI-03**: Return non-zero exit code on error
-  - Test: `test_cbor_codegen.py::test_cli_error_handling`
-
-### Error Handling (FR-ERR)
-
-- [ ] **FR-ERR-01**: Return false from generated functions on CBOR encoding errors
-  - Test: Integration test with malformed data
-
-- [ ] **FR-ERR-02**: Skip unsupported constructs (unions, function pointers) with warnings
-  - Test: `test_cbor_codegen.py::test_skip_unsupported`
-
-## Non-Functional Requirements
-
-- **NFR-01**: Generated code must compile without warnings with `-Wall -Wextra`
-- **NFR-02**: Python package installable via pip from PyPI
-- **NFR-03**: Support Python 3.8+
-- **NFR-04**: Test coverage target: 80%+
-
-## Traceability Matrix
-
-| Requirement | Test File | Status |
-|-------------|-----------|--------|
-| FR-CORE-01 | test_cbor_codegen.py | Pending |
-| FR-CORE-02 | test_cbor_codegen.py | Pending |
-| FR-CORE-03 | test_cbor_codegen.py | Pending |
-| FR-CORE-04 | test_full_pipeline.py | Pending |
-| FR-TYPE-* | test_cbor_codegen.py | Pending |
-| FR-BUILD-* | test_full_pipeline.py | Pending |
-| FR-CLI-* | test_cbor_codegen.py | Pending |
-| FR-ERR-* | test_cbor_codegen.py | Pending |
+See [docs/mapping.md, section 8](docs/mapping.md#8-not-supported). The ones
+most likely to matter: no recursive types, unknown enum numbers are rejected,
+unknown fields are dropped rather than preserved. CI runs Python 3.9 (the
+Package job, generation only) and 3.13 (the Nix shell, full test suite).

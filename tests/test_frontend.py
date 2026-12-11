@@ -224,6 +224,24 @@ def test_nanopb_options_are_accepted(schema):
     assert f["plain"].type == TypeRef(Kind.INT32)
 
 
+def test_ailuropoda_option_takes_precedence_over_nanopb(load):
+    source = (
+        'syntax = "proto3"; import "ailuropoda.proto"; import "nanopb.proto"; message B { '
+        "string s = 1 [(nanopb).max_length = 9, (ailuropoda.field).max_length = 4]; "
+        "repeated bytes r = 2 [(nanopb).max_count = 7, (nanopb).max_size = 6, (ailuropoda.field).max_size = 3]; }"
+    )
+    schema = load({"b.proto": source, "nanopb.proto": (PROTOS / "nanopb.proto").read_text()}, "b.proto")
+    f = fields(schema, "B")
+    assert f["s"].type.max_length == 4
+    assert (f["r"].max_count, f["r"].type.max_size) == (7, 3)
+
+
+def test_defaults_of_oneof_members_are_ignored(load):
+    schema = load({"o.proto": 'syntax = "proto2"; message O { oneof k { int32 a = 1 [default = 5]; int32 b = 2; } }'})
+    assert fields(schema, "O")["a"].default is None
+    assert fields(schema, "O")["a"].cardinality is Cardinality.ONEOF
+
+
 def test_cli_defaults_bound_fields_without_options(load):
     schema = load(
         {
@@ -375,6 +393,22 @@ def test_well_known_timestamp_is_a_plain_message(schema):
         ("nanos", 2, Kind.INT32),
     ]
     assert fields(schema, "demo.Outer")["created"].type.type_name == "google.protobuf.Timestamp"
+
+
+def test_remaining_well_known_types_are_plain_messages_given_defaults(load):
+    names = ["timestamp", "duration", "wrappers", "field_mask", "empty"]
+    imports = "".join(f'import "google/protobuf/{n}.proto"; ' for n in names)
+    body = "google.protobuf.FieldMask mask = 1; google.protobuf.Empty none = 2; google.protobuf.StringValue s = 3;"
+    schema = load(
+        {"w.proto": f'syntax = "proto3"; {imports} message W {{ {body} }}'},
+        "w.proto",
+        defaults=Defaults(max_length=20, max_size=20, max_count=5),
+    )
+    paths = schema.messages["google.protobuf.FieldMask"].fields[0]
+    assert (paths.cardinality, paths.type.max_length, paths.max_count) == (Cardinality.REPEATED, 20, 5)
+    assert schema.messages["google.protobuf.Empty"].fields == []
+    assert not schema.files["google/protobuf/wrappers.proto"].omitted
+    assert len(schema.files["google/protobuf/wrappers.proto"].messages) == 9
 
 
 def test_unbounded_message_in_an_import_is_omitted_when_unused(schema):

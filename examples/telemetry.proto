@@ -1,0 +1,20 @@
+// Example schema for the README: ailuropoda examples/telemetry.proto -o generated_cbor
+syntax = "proto3";
+
+package telemetry;
+
+import "ailuropoda.proto";
+
+enum Status {
+  STATUS_UNKNOWN = 0;
+  STATUS_OK = 1;
+  STATUS_FAULT = 2;
+}
+
+message Reading {
+  uint32 sensor_id = 1;
+  string label = 2 [(ailuropoda.field).max_length = 15];
+  repeated float samples = 3 [(ailuropoda.field).max_count = 4];
+  Status status = 4;
+  optional int32 offset = 5;
+}

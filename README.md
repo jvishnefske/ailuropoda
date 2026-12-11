@@ -1,215 +1,307 @@
-<p align="center">
-  <a href="https://github.com/jvishnefske/Ailuropoda">
-    <img src="https://img.shields.io/badge/Project-Ailuropoda-blueviolet?style=for-the-badge&logo=github" alt="Project Badge">
-  </a>
-  <a href="https://github.com/jvishnefske/Ailuropoda/actions/workflows/ci.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/jvishnefske/Ailuropoda/ci.yml?branch=main&style=for-the-badge&logo=githubactions&label=CI%20Build" alt="CI Build Status">
-  </a>
-  <img src="https://img.shields.io/badge/Python-3.8+-blue?style=for-the-badge&logo=python" alt="Python Version">
-  <a href="https://github.com/jvishnefske/Ailuropoda/blob/main/LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge" alt="License: MIT">
-  </a>
-</p>
+# ailuropoda
 
-# 🐼 Ailuropoda: Automate CBOR for C Structs
+[![CI](https://github.com/jvishnefske/ailuropoda/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jvishnefske/ailuropoda/actions/workflows/ci.yml)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 
-## Quick Start (3 Commands)
+ailuropoda reads protobuf schemas (`.proto` files) and generates C code that
+encodes and decodes the messages as [CBOR](https://www.rfc-editor.org/rfc/rfc8949)
+with the [TinyCBOR](https://github.com/intel/tinycbor) library. For every
+message it writes a C struct, and `init_`, `encode_` and `decode_` functions.
 
-```bash
-# 1. Install
-pip install ailuropoda
+The protobuf schema is only the type definition language. The bytes on the
+wire are CBOR, not the protobuf wire format, and no protobuf library is
+needed on the device.
 
-# 2. Generate CBOR code from your C header
-ailuropoda your_structs.h --output-dir ./generated_cbor
+The generated code is meant for embedded targets: C99, fixed-size structs, no
+dynamic allocation, bounds checked in both directions, deterministic output
+(RFC 8949 section 4.2.1).
 
-# 3. Integrate with your CMake project
-cmake -B build && cmake --build build
+> Version 1.0 replaced the C-header front end of 0.x. If you used
+> `ailuropoda your_structs.h`, read [Migrating from 0.x](#migrating-from-0x).
+
+## Example
+
+`examples/telemetry.proto`:
+
+```proto
+syntax = "proto3";
+
+package telemetry;
+
+import "ailuropoda.proto";
+
+enum Status {
+  STATUS_UNKNOWN = 0;
+  STATUS_OK = 1;
+  STATUS_FAULT = 2;
+}
+
+message Reading {
+  uint32 sensor_id = 1;
+  string label = 2 [(ailuropoda.field).max_length = 15];
+  repeated float samples = 3 [(ailuropoda.field).max_count = 4];
+  Status status = 4;
+  optional int32 offset = 5;
+}
 ```
 
----
-
-## ✨ Tired of writing tedious, error-prone boilerplate C code for CBOR serialization and deserialization?
-
-**`Ailuropoda`** is your solution! This powerful Python tool automatically generates robust C functions to encode and decode your C structs into Concise Binary Object Representation (CBOR), seamlessly integrating with the TinyCBOR library.
-
----
-
-## 🚀 Why `Ailuropoda`?
-
-Manually handling CBOR for complex C data structures is a time sink. `Ailuropoda` eliminates this pain, letting you focus on your core logic while it handles the serialization boilerplate.
-
-### Key Features:
-
-*   **Automated Boilerplate**: Generates `encode_MyStruct()` and `decode_MyStruct()` functions for each `struct` in your C header files.
-*   **TinyCBOR Integration**: Produces C code fully compatible with the `CborEncoder` and `CborValue` APIs from the [TinyCBOR](https://github.com/intel/tinycbor) library.
-*   **Comprehensive Type Support**: Handles a wide range of C types:
-    *   Basic integers (`int`, `uint64_t`, `char`, etc.)
-    *   Floating-point numbers (`float`, `double`)
-    *   Booleans (`bool`)
-    *   Fixed-size character arrays (`char name[64]`) as CBOR text strings.
-    *   Character pointers (`char* email`, `const char* notes`) as CBOR text strings.
-    *   Nested structs.
-    *   Fixed-size arrays of primitive types or nested structs.
-*   **Ready-to-Use Output**: Generates a dedicated output directory containing:
-    *   `cbor_generated.h` and `cbor_generated.c` with your encode/decode functions.
-    *   A `CMakeLists.txt` file to easily compile the generated code and link against TinyCBOR.
-    *   Helper functions for `cbor2json` and `json2cbor` conversion, simplifying data inspection and interoperability.
-*   **Simplified Development**: Define your data structures in C headers, and let `Ailuropoda` handle the rest!
- 
----
-
-## 🛠️ How It Works
-
-`Ailuropoda` leverages `pycparser` to parse your C header file's Abstract Syntax Tree (AST). It identifies `struct` definitions and their members, then intelligently generates the corresponding C encoding and decoding functions.
-
----
-
-## 📦 Installation & Setup
-
-`Ailuropoda` is available on PyPI, making installation straightforward with various Python package managers.
-
-### Global Installation (Recommended for CLI Tools)
-
-For convenient command-line usage without managing virtual environments manually, `pipx` is highly recommended:
-
-```bash
-pip install pipx
-pipx install ailuropoda
+```sh
+ailuropoda examples/telemetry.proto --output-dir generated_cbor
 ```
 
-### Virtual Environment Installation
+writes `telemetry.cbor.h`, `telemetry.cbor.c`, the shared runtime
+`ailuropoda_cbor.h` / `ailuropoda_cbor.c`, and a `CMakeLists.txt`. The header
+contains:
 
-For project-specific dependencies or development:
+```c
+typedef enum telemetry_Status {
+    telemetry_Status_STATUS_UNKNOWN = 0,
+    telemetry_Status_STATUS_OK = 1,
+    telemetry_Status_STATUS_FAULT = 2
+} telemetry_Status;
 
-**Using `uv` (recommended for fast dependency management):**
+typedef struct telemetry_Reading {
+    uint32_t sensor_id;
+    char label[16];
+    size_t samples_count;
+    float samples[4];
+    telemetry_Status status;
+    bool has_offset;
+    int32_t offset;
+} telemetry_Reading;
 
-```bash
-# First, install uv (if you haven't already):
-# curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# Create and synchronize the virtual environment
-uv venv
-uv pip install ailuropoda
-
-# Activate the environment (optional, uv run/exec handle this)
-source .venv/bin/activate
+void init_telemetry_Reading(telemetry_Reading *msg);
+CborError encode_telemetry_Reading(const telemetry_Reading *msg, CborEncoder *encoder);
+CborError decode_telemetry_Reading(telemetry_Reading *msg, CborValue *it);
 ```
 
-**Using `pip` (standard installation):**
+Using it (`examples/main.c`, shortened):
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install ailuropoda
+```c
+telemetry_Reading reading, decoded;
+init_telemetry_Reading(&reading);
+reading.sensor_id = 7;
+strcpy(reading.label, "boiler");
+reading.samples_count = 2;
+reading.samples[0] = 1.5f;
+reading.samples[1] = -2.25f;
+reading.status = telemetry_Status_STATUS_OK;
+
+cbor_encoder_init(&encoder, buffer, sizeof(buffer), 0);
+if (encode_telemetry_Reading(&reading, &encoder) != CborNoError) { /* handle */ }
+size = cbor_encoder_get_buffer_size(&encoder, buffer);
+
+cbor_parser_init(buffer, size, 0, &parser, &it);
+if (decode_telemetry_Reading(&decoded, &it) != CborNoError) { /* handle */ }
 ```
 
-**Using `pipenv`:**
+The program prints the encoded bytes and the decoded struct:
 
-```bash
-pip install pipenv
-pipenv install ailuropoda
-pipenv shell
+```
+a401070266626f696c65720382f93e00f9c0800401
+sensor 7 "boiler": 2 samples, status 1, offset not set
 ```
 
-### For Development & Testing
+In CBOR diagnostic notation that is `{1: 7, 2: "boiler", 3: [1.5, -2.25], 4: 1}`:
+a map keyed by field number, 21 bytes. `offset` is absent because it was not
+set. `make example` builds and runs this; a test checks that the output above
+is what the program prints.
 
-If you are contributing to `Ailuropoda` or running its tests from the source repository:
+## Installation
 
-```bash
-# Navigate to your project directory
-cd /path/to/Ailuropoda
-
-# Create and synchronize the virtual environment with core and development dependencies
-uv sync --dev
+```sh
+pip install ailuropoda        # or: pipx install ailuropoda / uvx ailuropoda
 ```
 
-## 🚀 Usage
+Python 3.9 or later. The package depends on `protobuf`, `jinja2` and
+`grpcio-tools`; the last one bundles a protobuf compiler, so no separate
+`protoc` installation is needed.
 
-`Ailuropoda` provides a command-line interface `ailuropoda` (or `ailuropoda.cbor_codegen` if running via `uv run` directly from source).
+The generated C code needs a C99 compiler and TinyCBOR. It is tested against
+TinyCBOR 0.6.1 (nixpkgs) and compiled against the `libtinycbor-dev` package
+of Ubuntu 24.04 in CI. It includes `<cbor.h>`, the path
+TinyCBOR's pkg-config file sets up; define `AILUROPODA_TINYCBOR_HEADER`
+(for example `-DAILUROPODA_TINYCBOR_HEADER='<tinycbor/cbor.h>'`) if your
+copy is installed differently.
 
-1.  **Run the code generator**:
+## Command line
 
-    Concrete Example:
-    ```bash
-    # Generate CBOR code for tests/my_data.h into the 'generated_cbor' directory
-    # Using pipx:
-    pipx run ailuropoda tests/my_data.h --output-dir ./generated_cbor
+```
+ailuropoda [options] FILE.proto [FILE.proto ...]
+```
 
-    # Using uvx:
-    uvx ailuropoda tests/my_data.h --output-dir ./generated_cbor
-    ```
+| Option | Meaning |
+|---|---|
+| `-I DIR`, `--proto-path DIR` | directory to search for imports; repeatable. The directory of each input file is added automatically, and the directory holding `ailuropoda.proto` is always searched |
+| `-o DIR`, `--output-dir DIR` | where to write (default `generated_cbor`) |
+| `--keys number\|name\|json` | CBOR map keys: protobuf field numbers (default), field names, or JSON names |
+| `--default-max-length N` | bound for `string` fields that carry no option |
+| `--default-max-size N` | bound for `bytes` fields that carry no option |
+| `--default-max-count N` | bound for `repeated` and `map` fields that carry no option |
+| `--protoc PATH` | protobuf compiler to run |
+| `--descriptor-set FILE` | read a `FileDescriptorSet` (written by `protoc --include_imports --descriptor_set_out`) instead of running protoc |
+| `--no-cmake` | do not write `CMakeLists.txt` |
+| `--print-proto-path` | print the directory that contains `ailuropoda.proto` |
 
-    This will create a directory (e.g., `generated_cbor`) containing `cbor_generated.h`, `cbor_generated.c`, and a `CMakeLists.txt` file.
+Code is generated for the files named on the command line and for everything
+they import, including well-known types such as
+`google/protobuf/timestamp.proto`. Each `dir/name.proto` becomes
+`dir/name.cbor.h` and `dir/name.cbor.c` under the output directory.
 
-2.  **Integrate with your CMake project**:
-    Add the generated directory to your `CMakeLists.txt`:
-    ```cmake
-    add_subdirectory(generated_cbor)
-    target_link_libraries(your_app PRIVATE cbor_generated tinycbor)
-    ```
+The schema is compiled by a real `protoc`, so imports, packages, nested
+types, proto2, proto3 and editions are resolved by protobuf itself. The
+compiler is the first of: `--protoc`, `$AILUROPODA_PROTOC`, `protoc` on
+`PATH`, the one bundled with `grpcio-tools`. Edition 2023 needs protoc 27 or
+later.
 
----
+Exit status is 0 on success, 1 for a schema that cannot be generated (the
+message names the field and what to change), 2 for a usage error.
 
-## ⚠️ Assumptions and Limitations
+## protoc plugin
 
-*   **C Preprocessing**: For complex header files with many `#include` directives or macros, it's recommended to preprocess the header first (e.g., using `gcc -E your_header.h`) and then pass the preprocessed output to `Ailuropoda`.
-*   **Memory Management for Pointers**: For `char*` and other pointer types during decoding, the generated C code **does not** perform dynamic memory allocation (`malloc`). It assumes that the pointer members in your struct are already pointing to sufficiently large, allocated buffers. You are responsible for managing this memory.
-*   **Unsupported C Constructs**:
-    *   `union` types are not supported.
-    *   Function pointers are detected but skipped.
-    *   Multi-dimensional arrays beyond the first dimension are not fully supported for complex types.
-    *   Flexible array members are not supported.
-*   **Error Handling**: The generated C functions return `false` on any CBOR encoding/decoding error.
-*   **CBOR Map Keys**: Struct member names are used directly as CBOR map keys (text strings).
-*   **Anonymous Structs**: Anonymous struct definitions that are not part of a `typedef` or a named member are skipped.
+The package also installs `protoc-gen-ailuropoda`, so protoc can drive the
+generator like any other language plugin:
 
----
+```sh
+protoc -I. -I"$(ailuropoda --print-proto-path)" \
+       --ailuropoda_out=generated_cbor \
+       --ailuropoda_opt=keys=number,default_max_length=32 \
+       telemetry.proto
+```
 
-## 💡 Development & Testing Insights
+Parameters for `--ailuropoda_opt`, comma separated: `keys=number|name|json`,
+`default_max_length=N`, `default_max_size=N`, `default_max_count=N`, `cmake`
+(also write `CMakeLists.txt`).
 
-### Python Environment and Project Configuration
+As with every protoc plugin, code is generated only for the files given on
+the command line. List imported files as well (for example
+`google/protobuf/timestamp.proto`) or the headers they would provide will be
+missing.
 
-`Ailuropoda` follows modern Python packaging and dependency management best practices, leveraging `uv` and `pyproject.toml`.
+## Capacities
 
-*   **`pyproject.toml` (PEP 621)**: This file serves as the single source of truth for project metadata, dependencies, and build system configuration. It adheres to PEP 621, making the project easily discoverable and installable by tools like `pip`, `uv`, or `rye`.
-*   **`uv` for Virtual Environments**: `uv` is used for fast dependency resolution and virtual environment management. Commands like `uv sync` ensure all project dependencies (and development dependencies with `--dev`) are installed into an isolated virtual environment.
-*   **Running Scripts**: Always use `uv run python <script_path>` (or `uv run <module_name>`) to execute project scripts. This automatically activates the virtual environment and ensures the correct Python interpreter and installed packages are used. This approach eliminates the need for manual `source .venv/bin/activate` or manipulating the `PATH` environment variable, promoting a cleaner and more reliable development workflow.
+C structs have a fixed size, so every `string`, `bytes`, `repeated` and `map`
+field needs an upper bound. Set it in the schema:
 
-### C/C++ Integration Testing with Pytest
+```proto
+import "ailuropoda.proto";
 
-The project includes robust integration tests (`tests/integration/test_full_pipeline.py`) to ensure the entire code generation, compilation, and execution pipeline works as expected.
+message Person {
+  string name = 1 [(ailuropoda.field).max_length = 32];   // char name[33]
+  bytes key = 2 [(ailuropoda.field).max_size = 16];
+  repeated int32 scores = 3 [(ailuropoda.field).max_count = 8];
+  map<string, string> tags = 4 [(ailuropoda.field) = { max_count: 4 max_length: 12 }];
+}
+```
 
-*   **Pytest Fixtures**: Pytest fixtures are extensively used to set up and tear down the testing environment:
-    *   `tmp_path`: Provides a unique, temporary directory for each test, ensuring isolation and preventing test interference. All generated files (C code, build artifacts) are placed here.
-    *   `tinycbor_install_path`: This fixture handles the compilation and installation of the `TinyCBOR` C library, which `Ailuropoda`'s generated code depends on. It ensures `TinyCBOR` is available in a known location for subsequent compilation steps.
-    *   `setup_test_environment`: This orchestrates the core integration steps:
-        1.  It calls `ailuropoda.cbor_codegen.generate_cbor_code` to generate the `cbor_generated.h`, `cbor_generated.c`, and `CMakeLists.txt` files into the `tmp_path`.
-        2.  It then uses `subprocess` to invoke `cmake` and `make` within the generated directory to compile the generated C code, linking it against the `TinyCBOR` library.
-        3.  Finally, it compiles a simple C test harness (e.g., `c_test_harness_simple_data.c.jinja`) that uses the generated CBOR functions, creating an executable binary.
-*   **`subprocess` Module**: Python's `subprocess` module is used to execute external commands, such as `cmake`, `make`, and the compiled C test binaries. This allows the Python tests to drive the C build and execution process.
-*   **Verification**: After execution, the tests can read the output of the C binary (e.g., serialized CBOR data, deserialized values) and compare it against expected results, ensuring correctness of the generated code.
+or give a default on the command line. A field with neither fails generation:
 
-This setup provides a comprehensive way to validate `Ailuropoda`'s output and its compatibility with the target C environment.
+```
+ailuropoda: error: Person.name: string has no bound: set [(ailuropoda.field).max_length = N] or pass --default-max-length
+```
 
----
+nanopb's `(nanopb).max_size`, `max_length` and `max_count` options are
+accepted too. At run time, input that exceeds a bound is rejected with an
+error; nothing is truncated and nothing is written past the storage.
 
-## 🤝 Contributing
+## Mapping in brief
 
-We welcome contributions! Feel free to open issues or pull requests on our GitHub repository: [jvishnefske/Ailuropoda](https://github.com/jvishnefske/Ailuropoda)
+The full specification, including decoder behaviour and error codes, is
+[docs/mapping.md](docs/mapping.md).
 
-## 📄 License
+| Protobuf | C | CBOR |
+|---|---|---|
+| message | `typedef struct pkg_Msg` | map; key = field number (or name) |
+| `int32` `sint32` `sfixed32` / `int64` ... | `int32_t` / `int64_t` | integer |
+| `uint32` `fixed32` / `uint64` `fixed64` | `uint32_t` / `uint64_t` | unsigned integer |
+| `float`, `double` | `float`, `double` | float in the shortest exact form (16, 32 or 64 bit) |
+| `bool` | `bool` | true / false |
+| `string` | `char name[max_length + 1]` | text string |
+| `bytes` | `struct { size_t size; uint8_t bytes[max_size]; }` | byte string |
+| enum | `typedef enum pkg_Enum` | integer |
+| message field | nested struct, `bool has_name` | nested map |
+| `optional` / presence | `bool has_name` | entry present or absent |
+| `repeated` | `size_t name_count; T name[max_count]` | array |
+| `map<K, V>` | `size_t name_count; struct { K key; V value; } name[max_count]` | map, keys sorted |
+| `oneof o` | `which_o` discriminant and `union o` | the selected member's entry |
+| proto2 `required` | plain member | always written; decoder reports it missing |
+| `Timestamp`, `Duration`, wrappers | ordinary structs | ordinary maps |
 
-This project is licensed under the [BSD 3-Clause License](LICENSE).
+Fields without presence are not written when they hold the zero value, as in
+protobuf. Decoders skip unknown keys, so fields can be added to a schema
+without breaking deployed decoders.
 
----
+Not supported, and rejected with a message: recursive message types,
+`google.protobuf.Any`, `Struct`, `Value`, `ListValue`. Extensions and
+services are ignored. See [docs/mapping.md](docs/mapping.md#8-not-supported).
 
-## 🚧 TODO / Future Enhancements
+## Building the generated code
 
-We're continuously working to improve `Ailuropoda`. Here are some planned features:
+With CMake, add the output directory and link the library target:
 
-*   **CBOR to JSON / JSON to CBOR Helpers**: Implement optional C helper functions for converting between CBOR and JSON, simplifying debugging and interoperability.
-*   **Dynamic Memory Management for Pointers**: Enhance `char*` and other pointer decoding to optionally handle dynamic memory allocation (`malloc`/`free`) for decoded data, reducing the burden on the user.
-*   **Union Type Support**: Add support for C `union` types.
-*   **Enum Type Support**: Generate appropriate CBOR representations for C `enum` types.
-*   **Improved Error Handling**: Provide more granular error codes and messages in the generated C functions.
-*   **Advanced Array Support**: Explore support for multi-dimensional arrays and flexible array members.
+```cmake
+add_subdirectory(generated_cbor)
+target_link_libraries(your_app PRIVATE cbor_generated)
+```
+
+The generated `CMakeLists.txt` links TinyCBOR through an existing `tinycbor`
+target if your project defines one, otherwise it finds it with pkg-config.
+
+Without CMake, compile every generated `.c` file with the output directory on
+the include path:
+
+```sh
+cc -std=c99 -Igenerated_cbor $(pkg-config --cflags tinycbor) -c generated_cbor/*.c
+```
+
+The generated code compiles cleanly with
+`-Wall -Wextra -Werror -Wpedantic -Wshadow -Wconversion` (GCC 15) and its
+headers are usable from C++.
+
+All functions return TinyCBOR's `CborError`; `CborNoError` is 0. The decoder
+leaves the iterator after the message and does not check for trailing bytes.
+There are no JSON conversion helpers: the README of 0.x mentioned
+`cbor2json` / `json2cbor`, but the package never contained them. TinyCBOR's
+own `cbor_value_to_json` works on the encoded bytes.
+
+## Migrating from 0.x
+
+Versions up to 0.2 took a C header and generated functions for the structs in
+it. That front end is gone; there is no compatibility mode.
+
+| | 0.x | 1.0 |
+|---|---|---|
+| Input | C header parsed with pycparser | `.proto` files compiled by protoc |
+| Structs | written by you | generated |
+| Output files | `cbor_generated.h/.c` | `<name>.cbor.h/.c` per proto file, plus `ailuropoda_cbor.h/.c` |
+| Functions | `bool encode_X(const struct X *, CborEncoder *)` | `CborError encode_pkg_X(const pkg_X *, CborEncoder *)` |
+| Map keys | member names (text) | field numbers; `--keys name` for text |
+| Wire data | every member always written, floats fixed width | zero values omitted, shortest floats, sorted keys |
+
+To port a header, write each struct as a message, give every member a field
+number, and add `max_length` / `max_count` options where the header had array
+sizes. The encoded data differs as well (last rows of the table), so
+encoders and decoders have to move to 1.0 together.
+
+## Development
+
+The repository pins its tools with Nix:
+
+```sh
+nix develop -c make test       # unit tests and C integration tests
+nix develop -c make coverage   # with the coverage floor
+nix develop -c make lint format-check
+nix develop -c make example
+```
+
+The integration tests generate code for the schemas in `tests/protos`,
+compile it with warnings as errors under AddressSanitizer and UBSan, and
+compare its output byte for byte with a reference model built on
+[cbor2](https://github.com/agronholm/cbor2), in both directions; a
+hypothesis-based test feeds the decoders random valid messages and mutated
+bytes. [design.md](design.md) lists the requirements and the tests behind
+each.
+
+## License
+
+BSD 3-Clause. See [LICENSE](LICENSE).
