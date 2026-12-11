@@ -1,0 +1,16 @@
+# Exact versions used by the Package CI job (pip install -c constraints-ci.txt),
+# so that a new upstream release cannot change the gate. The other jobs take
+# their tools from flake.lock.
+build==1.2.2.post1
+importlib-metadata==8.6.1
+grpcio==1.71.0
+grpcio-tools==1.71.0
+jinja2==3.1.6
+markupsafe==3.0.2
+packaging==24.2
+protobuf==5.29.3
+pyproject-hooks==1.2.0
+setuptools==75.8.0
+tomli==2.2.1
+wheel==0.45.1
+zipp==3.21.0

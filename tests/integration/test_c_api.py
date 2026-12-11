@@ -6,6 +6,8 @@ import os
 import subprocess
 from pathlib import Path
 
+import cbor2
+
 from ailuropoda.cli import main
 from cbuild import SANITIZE, WARNINGS, compile_c, link, run, tinycbor_flags
 
@@ -42,6 +44,28 @@ def test_generated_code_compiles_without_sanitizers_at_o2(number_build, tmp_path
             continue
         flags = ["-std=c99", "-O2", *WARNINGS, f"-I{directory}", *tinycbor_flags("--cflags")]
         run(["gcc", *flags, "-c", source, "-o", tmp_path / "out.o"])
+
+
+def test_readme_example_builds_and_prints_the_documented_output(tmp_path):
+    examples = HERE.parent.parent / "examples"
+    assert main([str(examples / "telemetry.proto"), "-o", str(tmp_path), "--no-cmake"]) == 0
+    sources = [tmp_path / "telemetry.cbor.c", tmp_path / "ailuropoda_cbor.c", examples / "main.c"]
+    flags = ["-std=c99", *WARNINGS, *SANITIZE, f"-I{tmp_path}", *tinycbor_flags("--cflags")]
+    run(["gcc", *flags, *sources, *tinycbor_flags("--libs"), "-o", tmp_path / "example"])
+    encoded, summary = run([tmp_path / "example"]).stdout.splitlines()
+    assert encoded == "a40107026662 6f696c6572 0382f93e00f9c080 0401".replace(" ", "")
+    assert cbor2.loads(bytes.fromhex(encoded)) == {1: 7, 2: "boiler", 3: [1.5, -2.25], 4: 1}
+    assert summary == 'sensor 7 "boiler": 2 samples, status 1, offset not set'
+    readme = (HERE.parent.parent / "README.md").read_text()
+    assert encoded in readme and summary in readme
+    # the schema and the header excerpt shown in the README are the real ones
+    for line in (examples / "telemetry.proto").read_text().splitlines():
+        assert line.startswith("//") or line in readme, line
+    header = (tmp_path / "telemetry.cbor.h").read_text()
+    for block in header.split("\n\n"):
+        if block.startswith(("typedef struct", "typedef enum")):
+            assert block.strip() in readme, block
+    assert "CborError decode_telemetry_Reading(telemetry_Reading *msg, CborValue *it);" in readme
 
 
 def test_generated_cmake_project_builds_and_runs(tmp_path):

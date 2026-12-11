@@ -29,9 +29,11 @@
                 pytest-cov
                 coverage
                 build
+                setuptools
               ]
             ))
             pkgs.ruff
+            pkgs.shellcheck
             pkgs.protobuf
             pkgs.cmake
             pkgs.gcc
