@@ -118,8 +118,7 @@ Python 3.9 or later. The package depends on `protobuf`, `jinja2` and
 `protoc` installation is needed.
 
 The generated C code needs a C99 compiler and TinyCBOR. It is tested against
-TinyCBOR 0.6.1 (nixpkgs) and compiled against the `libtinycbor-dev` package
-of Ubuntu 24.04 in CI. It includes `<cbor.h>`, the path
+TinyCBOR 0.6.1 as packaged by nixpkgs. It includes `<cbor.h>`, the path
 TinyCBOR's pkg-config file sets up; define `AILUROPODA_TINYCBOR_HEADER`
 (for example `-DAILUROPODA_TINYCBOR_HEADER='<tinycbor/cbor.h>'`) if your
 copy is installed differently.
