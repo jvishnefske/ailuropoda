@@ -1,0 +1,48 @@
+// proto2 schema: required fields, explicit defaults, closed enums, groups.
+syntax = "proto2";
+
+package legacy.v1;
+
+import "ailuropoda.proto";
+
+enum Level {
+  LEVEL_LOW = 1; // proto2 enums need not start at zero
+  LEVEL_HIGH = 2;
+  LEVEL_ALSO_HIGH = 2 [deprecated = true];
+  option allow_alias = true;
+}
+
+message Header {
+  required uint32 version = 1;
+  required string name = 2 [(ailuropoda.field).max_length = 8];
+  optional Level level = 3;
+}
+
+message Record {
+  reserved 4, 15 to 19;
+  reserved "old_name";
+
+  required Header header = 1;
+  optional int32 count = 2 [default = -7];
+  optional string unit = 3 [default = "m/s", (ailuropoda.field).max_length = 8];
+  optional bytes magic = 5 [default = "\x01\xff", (ailuropoda.field).max_size = 4];
+  optional double scale = 6 [default = 1.5];
+  optional float gain = 7 [default = inf];
+  optional bool enabled = 8 [default = true];
+  optional Level level = 9 [default = LEVEL_HIGH];
+  optional uint64 big = 10 [default = 18446744073709551615];
+  optional int64 small = 11 [default = -9223372036854775808];
+  optional int32 lowest = 12 [default = -2147483648];
+  optional float offset = 13 [default = nan];
+  repeated sint64 samples = 14 [(ailuropoda.field).max_count = 3];
+  optional group Extra = 20 {
+    optional int32 code = 1;
+  }
+  optional uint32 plain = 21;
+
+  extensions 100 to 199;
+}
+
+extend Record {
+  optional int32 ignored_extension = 100;
+}
