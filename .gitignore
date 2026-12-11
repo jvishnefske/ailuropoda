@@ -33,3 +33,10 @@ MANIFEST
 uv.lock
 *.swp
 .coverage
+.hypothesis/
+.pytest_cache/
+.ruff_cache/
+coverage.xml
+htmlcov/
+generated_cbor/
+result
