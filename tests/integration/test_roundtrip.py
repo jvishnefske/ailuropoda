@@ -10,7 +10,7 @@ from __future__ import annotations
 import cbor2
 import pytest
 
-from model import Model, same
+from model import Model, same, shortest_float
 from samples import SAMPLES
 
 CASES = [(name, index) for name, values in SAMPLES.items() for index in range(len(values))]
@@ -82,6 +82,56 @@ def test_golden_bytes_with_name_and_json_keys(build):
     by_json = "a2 64 66466172 05 65 66426f6f6c f5"  # "fFar", "fBool"
     assert roundtrip(build("name"), "demo.Scalars", value) == bytes.fromhex(by_name)
     assert roundtrip(build("json"), "demo.Scalars", value) == bytes.fromhex(by_json)
+
+
+# The shortest floating point form that keeps the value, at the edges of the
+# half and single precision ranges. Expected bytes are written out by hand.
+FLOATS = [
+    (1.0, "f9 3c00"),
+    (2048.0, "f9 6800"),
+    (2049.0, "fa 45001000"),  # one mantissa bit more than half precision has
+    (1.00048828125, "fa 3f801000"),  # 1 + 2^-11
+    (1.0009765625, "f9 3c01"),  # 1 + 2^-10: the smallest half-precision step
+    (65504.0, "f9 7bff"),  # largest finite half
+    (65520.0, "fa 477ff000"),
+    (65536.0, "fa 47800000"),
+    (2.0**-14, "f9 0400"),  # smallest normal half
+    (2.0**-14 * (1 + 2.0**-10), "f9 0401"),
+    (2.0**-15, "f9 0200"),  # subnormal half
+    (3 * 2.0**-24, "f9 0003"),
+    (2.0**-24, "f9 0001"),  # smallest subnormal half
+    (-(2.0**-24), "f9 8001"),
+    (1.5 * 2.0**-24, "fa 33c00000"),  # between two subnormal halves
+    (2.0**-25, "fa 33000000"),
+    (2.0**-149, "fa 00000001"),  # smallest subnormal single
+    (3.4028234663852886e38, "fa 7f7fffff"),  # largest finite single
+    (float("inf"), "f9 7c00"),
+    (float("-inf"), "f9 fc00"),
+    (float("nan"), "f9 7e00"),
+    (-0.0, "f9 8000"),
+]
+DOUBLES_ONLY = [
+    (1.0 + 2.0**-24, "fb 3ff0000010000000"),  # one bit more than single precision has
+    (2.0**-150, "fb 3690000000000000"),  # below the smallest subnormal single
+    (1e39, "fb 48078287f49c4a1d"),  # above the single range
+    (0.1, "fb 3fb999999999999a"),
+]
+
+
+@pytest.mark.parametrize(("value", "encoded"), FLOATS)
+def test_shortest_float_form_for_float_and_double_fields(number_build, value, encoded):
+    expected = bytes.fromhex(encoded)
+    assert shortest_float(value) == expected  # the reference model agrees with the hand-written bytes
+    for key in (11, 12):  # f_float, f_double
+        wire = cbor2.dumps({key: value})  # cbor2 writes 64-bit floats
+        assert number_build.transcode("demo.Scalars", wire).output == bytes([0xA1, key]) + expected
+
+
+@pytest.mark.parametrize(("value", "encoded"), DOUBLES_ONLY)
+def test_double_field_keeps_values_that_need_64_bits(number_build, value, encoded):
+    expected = bytes.fromhex(encoded)
+    assert shortest_float(value) == expected
+    assert number_build.transcode("demo.Scalars", cbor2.dumps({12: value})).output == b"\xa1\x0c" + expected
 
 
 # -- lenient decoding -------------------------------------------------------------
