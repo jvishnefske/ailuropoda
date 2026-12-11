@@ -1,0 +1,35 @@
+// Edition 2023 schema: presence and requiredness come from features.
+edition = "2023";
+
+package ed;
+
+import "ailuropoda.proto";
+
+option features.field_presence = EXPLICIT;
+
+enum Open {
+  OPEN_ZERO = 0;
+  OPEN_ONE = 1;
+}
+
+enum Closed {
+  option features.enum_type = CLOSED;
+
+  CLOSED_ONE = 1;
+  CLOSED_TWO = 2;
+}
+
+message Sub {
+  int32 n = 1;
+}
+
+message Edition {
+  int32 explicit = 1;
+  int32 implicit = 2 [features.field_presence = IMPLICIT];
+  int32 required = 3 [features.field_presence = LEGACY_REQUIRED];
+  int32 with_default = 4 [default = 42];
+  Open open = 5;
+  Closed closed = 6;
+  Sub delimited = 7 [features.message_encoding = DELIMITED];
+  string text = 8 [(ailuropoda.field).max_length = 4];
+}

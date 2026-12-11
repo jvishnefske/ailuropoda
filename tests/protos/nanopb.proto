@@ -1,0 +1,16 @@
+// Minimal stand-in for nanopb's nanopb.proto, written for these tests: it
+// declares the same extension name, field number and the three option fields
+// that ailuropoda reads. It is not a copy of the nanopb file.
+syntax = "proto2";
+
+import "google/protobuf/descriptor.proto";
+
+message NanoPBOptions {
+  optional int32 max_size = 1;
+  optional int32 max_count = 2;
+  optional int32 max_length = 14;
+}
+
+extend google.protobuf.FieldOptions {
+  optional NanoPBOptions nanopb = 1010;
+}

@@ -1,0 +1,14 @@
+// A schema annotated with nanopb options only.
+syntax = "proto3";
+
+package nano;
+
+import "nanopb.proto";
+
+message Sample {
+  string label = 1 [(nanopb).max_size = 12]; // nanopb counts the NUL: 11 bytes of text
+  string title = 2 [(nanopb).max_length = 5];
+  bytes payload = 3 [(nanopb).max_size = 6];
+  repeated int32 values = 4 [(nanopb).max_count = 5];
+  int32 plain = 5 [(nanopb).max_size = 99]; // ignored: nanopb allows it on any field
+}

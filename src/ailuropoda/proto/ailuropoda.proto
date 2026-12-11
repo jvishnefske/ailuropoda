@@ -1,0 +1,46 @@
+// Capacity options for the ailuropoda CBOR code generator.
+//
+// The generated C code uses fixed-size storage, so every string, bytes,
+// repeated and map field needs an upper bound:
+//
+//   import "ailuropoda.proto";
+//
+//   message Person {
+//     string name = 1 [(ailuropoda.field).max_length = 32];
+//     bytes key = 2 [(ailuropoda.field).max_size = 16];
+//     repeated int32 scores = 3 [(ailuropoda.field).max_count = 8];
+//     map<string, string> tags = 4
+//         [(ailuropoda.field) = { max_count: 4 max_length: 12 }];
+//   }
+//
+// Fields without an option use the generator defaults (--default-max-length,
+// --default-max-size, --default-max-count); generation fails if neither is set.
+syntax = "proto2";
+
+package ailuropoda;
+
+import "google/protobuf/descriptor.proto";
+
+message FieldOptions {
+  // string fields: maximum length in bytes of the UTF-8 text, not counting
+  // the terminating NUL. The C member is char[max_length + 1]. On a
+  // repeated field it bounds each element; on a map field it bounds string
+  // keys and string values.
+  optional uint32 max_length = 1;
+
+  // bytes fields: maximum number of bytes. On a repeated field it bounds
+  // each element; on a map field it bounds bytes values.
+  optional uint32 max_size = 2;
+
+  // repeated and map fields: maximum number of elements or entries.
+  optional uint32 max_count = 3;
+
+  // map fields with string keys: overrides max_length for the key only.
+  optional uint32 max_key_length = 4;
+}
+
+extend google.protobuf.FieldOptions {
+  // 50917 lies in the 50000-99999 range that protobuf reserves for
+  // private use; it is not registered in the global extension registry.
+  optional FieldOptions field = 50917;
+}

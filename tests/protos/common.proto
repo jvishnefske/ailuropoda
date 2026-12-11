@@ -1,0 +1,16 @@
+// Imported by kitchen.proto: shared enum and message in another package.
+syntax = "proto3";
+
+package common;
+
+enum Color {
+  COLOR_UNSPECIFIED = 0;
+  COLOR_RED = 1;
+  COLOR_GREEN = 2;
+  COLOR_NEGATIVE = -3;
+}
+
+message Point {
+  sint32 x = 1;
+  sint32 y = 2;
+}
