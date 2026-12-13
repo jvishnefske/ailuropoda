@@ -40,3 +40,8 @@ coverage.xml
 htmlcov/
 generated_cbor/
 result
+
+# libFuzzer targets (fuzz/README.md); fuzz/build/ is covered by build*
+fuzz/work/
+fuzz/artifacts/
+third_party/
