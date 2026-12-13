@@ -1,0 +1,129 @@
+/* libFuzzer target for the generated decoders (fuzz/targets.py fills this in).
+ *
+ * Input: one selector byte choosing the message type, then the CBOR bytes.
+ * The bytes are copied into a heap block of exactly their length and the
+ * message is decoded into a heap block of exactly sizeof(T) (pre-filled
+ * with 0xa5), so AddressSanitizer sees any read or write past either and
+ * MemorySanitizer-style garbage shows up in the round trip below.
+ *
+ * Oracle (as tests/integration/test_fuzz.py): whatever decodes must
+ * encode; the encoding is valid CBOR that decodes again, consuming all of
+ * it, and re-encodes to the same bytes.
+ */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+%(includes)s
+
+typedef CborError (*decode_fn)(void *, CborValue *);
+typedef CborError (*encode_fn)(const void *, CborEncoder *);
+
+#define CODEC(T) \
+    static CborError dec_##T(void *m, CborValue *it) { return decode_##T((T *)m, it); } \
+    static CborError enc_##T(const void *m, CborEncoder *e) { return encode_##T((const T *)m, e); }
+%(codecs)s
+
+static const struct codec {
+    const char *name;
+    size_t size;
+    decode_fn decode;
+    encode_fn encode;
+} codecs[] = {
+%(table)s
+};
+
+#define CODEC_COUNT (sizeof(codecs) / sizeof(codecs[0]))
+#define OUTPUT_CAPACITY ((size_t)1 << 20)
+
+static void fail(const struct codec *codec, const char *what, CborError error)
+{
+    fprintf(stderr, "%%s: %%s (CborError %%d)\n", codec->name, what, (int)error);
+    abort();
+}
+
+/* Decode size bytes at data as codec's type. On success returns the
+ * message and sets *consumed; on a decode error returns NULL. */
+static void *decode(const struct codec *codec, const uint8_t *data, size_t size, size_t *consumed)
+{
+    CborParser parser;
+    CborValue it;
+    void *msg = malloc(codec->size);
+    memset(msg, 0xa5, codec->size); /* the decoder must initialise everything it reads back */
+    if (cbor_parser_init(data, size, 0, &parser, &it) != CborNoError || codec->decode(msg, &it) != CborNoError) {
+        free(msg);
+        return NULL;
+    }
+    *consumed = (size_t)(cbor_value_get_next_byte(&it) - data);
+    return msg;
+}
+
+static size_t encode(const struct codec *codec, const void *msg, uint8_t *output)
+{
+    CborEncoder encoder;
+    CborError error;
+    cbor_encoder_init(&encoder, output, OUTPUT_CAPACITY, 0);
+    error = codec->encode(msg, &encoder);
+    if (error != CborNoError) {
+        fail(codec, "a decoded message does not encode", error);
+    }
+    return cbor_encoder_get_buffer_size(&encoder, output);
+}
+
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+{
+    const struct codec *codec;
+    uint8_t *input;
+    uint8_t *first;
+    uint8_t *second;
+    void *msg;
+    void *again;
+    size_t consumed = 0;
+    size_t length;
+    CborParser parser;
+    CborValue it;
+    CborError error;
+
+    if (size == 0) {
+        return 0;
+    }
+    codec = &codecs[data[0] %% CODEC_COUNT];
+    input = (uint8_t *)malloc(size - 1 ? size - 1 : 1);
+    memcpy(input, data + 1, size - 1);
+    msg = decode(codec, input, size - 1, &consumed);
+    if (msg == NULL) {
+        free(input);
+        return 0;
+    }
+    if (consumed > size - 1) {
+        fail(codec, "consumed more bytes than the input holds", CborNoError);
+    }
+
+    first = (uint8_t *)malloc(OUTPUT_CAPACITY);
+    length = encode(codec, msg, first);
+    error = cbor_parser_init(first, length, 0, &parser, &it);
+    if (error == CborNoError) {
+        error = cbor_value_validate(&it, CborValidateStrictMode);
+    }
+    if (error != CborNoError) {
+        fail(codec, "the encoding is not valid CBOR", error);
+    }
+    again = decode(codec, first, length, &consumed);
+    if (again == NULL) {
+        fail(codec, "the encoding does not decode", CborNoError);
+    }
+    if (consumed != length) {
+        fail(codec, "decoding the encoding leaves bytes over", CborNoError);
+    }
+    second = (uint8_t *)malloc(OUTPUT_CAPACITY);
+    if (encode(codec, again, second) != length || memcmp(first, second, length) != 0) {
+        fail(codec, "the encoding is not a fixed point of decode and encode", CborNoError);
+    }
+
+    free(second);
+    free(again);
+    free(first);
+    free(msg);
+    free(input);
+    return 0;
+}

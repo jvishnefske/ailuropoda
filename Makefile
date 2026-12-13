@@ -2,7 +2,7 @@
 # COVERAGE_FLOOR is the measured coverage (lines and branches); it only moves up.
 COVERAGE_FLOOR = 100
 
-.PHONY: test coverage lint format format-check build example clean
+.PHONY: test coverage lint format format-check build example fuzz clean
 
 test:
 	python -m pytest
@@ -30,5 +30,18 @@ example:
 		$$(pkg-config --libs tinycbor) -o generated_cbor/example
 	./generated_cbor/example
 
+# libFuzzer + ASan/UBSan targets for the generated decoders (fuzz/README.md).
+# Needs clang with libFuzzer and a TinyCBOR source tree: TINYCBOR_SRC=path.
+FUZZ_SECONDS ?= 60
+TINYCBOR_SRC ?= third_party/tinycbor
+fuzz:
+	python fuzz/targets.py --tinycbor $(TINYCBOR_SRC)
+	for keys in number name; do \
+		mkdir -p fuzz/work/decode_$$keys fuzz/artifacts && \
+		./fuzz/build/fuzz_decode_$$keys -max_total_time=$(FUZZ_SECONDS) -timeout=25 \
+			-artifact_prefix=fuzz/artifacts/decode_$$keys- \
+			fuzz/work/decode_$$keys fuzz/corpus/decode_$$keys || exit 1; \
+	done
+
 clean:
-	rm -rf .coverage coverage.xml htmlcov .pytest_cache .ruff_cache .hypothesis build dist generated_cbor src/*.egg-info
+	rm -rf .coverage coverage.xml htmlcov .pytest_cache .ruff_cache .hypothesis build dist generated_cbor src/*.egg-info fuzz/build fuzz/work fuzz/artifacts
