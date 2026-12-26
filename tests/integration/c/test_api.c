@@ -107,6 +107,12 @@ static void test_scalars(void)
     ROUND_TRIP(demo_Scalars, &in, &out);
     CHECK(out.f_float == 0.0f && signbit(out.f_float));
     CHECK(isnan(out.f_double));
+    init_demo_Scalars(&in);
+    in.f_float = -NAN;
+    in.f_double = -(double)NAN;
+    ROUND_TRIP(demo_Scalars, &in, &out);
+    CHECK(isnan(out.f_float));
+    CHECK(isnan(out.f_double));
     in.f_float = INFINITY;
     in.f_double = -INFINITY;
     ROUND_TRIP(demo_Scalars, &in, &out);

@@ -57,9 +57,25 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _resolve_input_file(path: Path, label: str) -> Path:
+    """Resolve ``path`` and verify it does not traverse outside its base directory."""
+    if ".." in path.parts:
+        raise SchemaError(f"{label} path must not contain '..': {path}")
+    base = (path.parent if path.is_absolute() else Path.cwd()).resolve()
+    resolved = path.resolve()
+    if not resolved.is_relative_to(base):
+        raise SchemaError(f"{label} escapes allowed directory: {path}")
+    if not resolved.is_file():
+        raise SchemaError(f"{label} not found: {path}")
+    return resolved
+
+
 def write_outputs(outputs: dict[str, str], output_dir: Path) -> None:
+    root = output_dir.resolve()
     for name, content in outputs.items():
-        path = output_dir / name
+        path = (root / name).resolve()
+        if not path.is_relative_to(root):
+            raise SchemaError(f"output path escapes output directory: {name}")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
 
@@ -73,18 +89,17 @@ def main(argv: list[str] | None = None) -> int:
     defaults = Defaults(args.default_max_length, args.default_max_size, args.default_max_count)
     try:
         if args.descriptor_set is not None:
-            if not args.descriptor_set.is_file():
-                raise SchemaError(f"descriptor set not found: {args.descriptor_set}")
+            descriptor_set = _resolve_input_file(args.descriptor_set, "descriptor set")
             requested = [path.as_posix() for path in args.proto_files] or None
-            schema = load_schema(args.descriptor_set.read_bytes(), requested, defaults, generate_imports=True)
+            schema = load_schema(descriptor_set.read_bytes(), requested, defaults, generate_imports=True)
         elif args.proto_files:
             schema = load_proto_files(args.proto_files, args.proto_path, defaults, args.protoc)
         else:
             parser.error("no input: give at least one .proto file or --descriptor-set")
         outputs = generate(schema, args.keys, cmake=not args.no_cmake)
+        write_outputs(outputs, args.output_dir)
     except SchemaError as exc:
         print(f"ailuropoda: error: {exc}", file=sys.stderr)
         return 1
-    write_outputs(outputs, args.output_dir)
     print(f"ailuropoda: wrote {len(outputs)} files to {args.output_dir}", file=sys.stderr)
     return 0

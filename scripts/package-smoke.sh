@@ -15,7 +15,7 @@ cd "$out" # not the checkout: `import ailuropoda` must find the installed packag
 
 ailuropoda --version
 proto_path=$(ailuropoda --print-proto-path)
-test -f "$proto_path/ailuropoda.proto"
+[[ -f "$proto_path/ailuropoda.proto" ]]
 
 ailuropoda "$protos/kitchen.proto" "$protos/legacy.proto" "$protos/editions.proto" --output-dir cli
 
@@ -32,7 +32,7 @@ for name in kitchen common legacy editions google/protobuf/timestamp; do
 done
 
 # The runtime sources are package data too.
-test -s cli/ailuropoda_cbor.c
-test -s cli/ailuropoda_cbor.h
-test -s cli/CMakeLists.txt
+[[ -s cli/ailuropoda_cbor.c ]]
+[[ -s cli/ailuropoda_cbor.h ]]
+[[ -s cli/CMakeLists.txt ]]
 echo "package smoke test passed"

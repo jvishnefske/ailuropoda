@@ -125,6 +125,21 @@ def proto_file_name(path: Path, include_dirs: list[Path]) -> str:
     raise SchemaError(f"{path} is not inside any include directory")
 
 
+def _validate_protoc_arg(value: str, label: str) -> str:
+    """Reject leading '-' or '@' so protoc cannot treat a path as a flag or response file."""
+    if value.startswith(("-", "@")):
+        raise SchemaError(f"{label} must not start with '-' or '@': {value}")
+    return value
+
+
+def _resolve_include_dir(directory: Path) -> Path:
+    _validate_protoc_arg(str(directory), "include directory")
+    resolved = directory.resolve()
+    if not resolved.is_dir():
+        raise SchemaError(f"include directory not found: {directory}")
+    return resolved
+
+
 def compile_protos(
     proto_files: list[Path],
     include_dirs: list[Path],
@@ -137,27 +152,24 @@ def compile_protos(
     searched last.
     """
     command = find_protoc(protoc)
-    dirs = list(include_dirs)
+    dirs = [_resolve_include_dir(d) for d in include_dirs]
     for path in proto_files:
         if not path.is_file():
             raise SchemaError(f"proto file not found: {path}")
         try:
             proto_file_name(path, dirs)
         except SchemaError:
-            dirs.append(path.parent)
-    names = [proto_file_name(path, dirs) for path in proto_files]
-    dirs += [PROTO_DIR, *_bundled_include_dirs(command)]
+            dirs.append(path.resolve().parent)
+    names = [_validate_protoc_arg(proto_file_name(path, dirs), "proto file name") for path in proto_files]
+    dirs += [PROTO_DIR.resolve(), *(d.resolve() for d in _bundled_include_dirs(command))]
 
     with tempfile.TemporaryDirectory(prefix="ailuropoda-") as tmp:
         out = Path(tmp) / "schema.binpb"
-        argv = [
-            *command,
-            *(f"-I{d}" for d in dirs),
-            "--include_imports",
-            f"--descriptor_set_out={out}",
-            *names,
-        ]
-        result = subprocess.run(argv, capture_output=True, text=True)
+        argv = [*command]
+        for directory in dirs:
+            argv.extend(["-I", str(directory)])
+        argv.extend(["--include_imports", f"--descriptor_set_out={out}", *names])
+        result = subprocess.run(argv, capture_output=True, text=True, shell=False)
         if result.returncode != 0:
             raise SchemaError(f"protoc failed:\n{result.stderr.strip()}")
         return out.read_bytes(), names

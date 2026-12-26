@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -506,6 +507,24 @@ def test_protoc_errors_are_reported(tmp_path):
 def test_missing_proto_file_is_reported(tmp_path):
     with pytest.raises(SchemaError, match="proto file not found: .*nope.proto"):
         compile_protos([tmp_path / "nope.proto"], [])
+
+
+def test_compile_protos_rejects_missing_and_flag_like_arguments(tmp_path):
+    proto = tmp_path / "a.proto"
+    proto.write_text('syntax = "proto3"; message A {}')
+
+    with pytest.raises(SchemaError, match="include directory not found"):
+        compile_protos([proto], [tmp_path / "missing_dir"])
+
+    for bad_dir in ("-flag", "--plugin=evil", "@respfile"):
+        with pytest.raises(SchemaError, match="include directory must not start with '-' or '@'"):
+            compile_protos([proto], [Path(bad_dir)])
+
+    for bad_name in ("-evil.proto", "@args.proto"):
+        bad_proto = tmp_path / bad_name
+        bad_proto.write_text('syntax = "proto3"; message Bad {}')
+        with pytest.raises(SchemaError, match="proto file name must not start with '-' or '@'"):
+            compile_protos([bad_proto], [tmp_path])
 
 
 def test_input_directory_is_an_implicit_include_dir(tmp_path):

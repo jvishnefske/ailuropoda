@@ -30,7 +30,6 @@ MANIFEST
 
 .env
 .python-version
-uv.lock
 *.swp
 .coverage
 .hypothesis/

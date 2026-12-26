@@ -10,8 +10,9 @@ import sys
 import pytest
 
 from ailuropoda import __version__
-from ailuropoda.cli import main
+from ailuropoda.cli import main, write_outputs
 from ailuropoda.frontend import PROTO_DIR, compile_protos
+from ailuropoda.schema import SchemaError
 from support import PROTOS
 
 
@@ -96,6 +97,38 @@ def test_descriptor_set_input(tmp_path, capsys):
     assert (tmp_path / "one" / "common.cbor.h").is_file() and not (tmp_path / "one" / "kitchen.cbor.h").exists()
     assert main(["--descriptor-set", str(tmp_path / "missing.binpb")]) == 1
     assert "descriptor set not found" in capsys.readouterr().err
+
+
+def test_descriptor_set_path_validation(tmp_path, monkeypatch, capsys):
+    descriptor_set, _ = compile_protos([PROTOS / "common.proto"], [PROTOS])
+    work = tmp_path / "work"
+    work.mkdir()
+    outside = tmp_path / "outside.binpb"
+    outside.write_bytes(descriptor_set)
+    inside = work / "schema.binpb"
+    inside.write_bytes(descriptor_set)
+    escape_link = work / "link.binpb"
+    escape_link.symlink_to(outside)
+
+    monkeypatch.chdir(work)
+    # relative path within cwd is accepted
+    assert main(["--descriptor-set", "schema.binpb", "-o", "out"]) == 0
+    assert (work / "out" / "common.cbor.h").is_file()
+
+    # explicit parent traversal is rejected
+    assert main(["--descriptor-set", "../outside.binpb", "-o", "out2"]) == 1
+    assert "must not contain '..'" in capsys.readouterr().err
+
+    # symlink escaping the allowed base directory is rejected
+    assert main(["--descriptor-set", "link.binpb", "-o", "out3"]) == 1
+    assert "escapes allowed directory" in capsys.readouterr().err
+
+
+def test_write_outputs_rejects_path_traversal(tmp_path):
+    out = tmp_path / "out"
+    with pytest.raises(SchemaError, match="output path escapes output directory"):
+        write_outputs({"../escape.h": "bad"}, out)
+    assert not (tmp_path / "escape.h").exists()
 
 
 def test_print_proto_path_names_the_directory_with_the_options_file(capsys):

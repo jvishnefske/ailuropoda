@@ -203,3 +203,13 @@ def test_literals():
     assert cgen._float_literal(-math.inf, Kind.DOUBLE) == "-INFINITY"
     assert output_stem("a/b.proto") == "a/b.cbor"
     assert output_stem("noext") == "noext.cbor"
+
+
+def test_jinja_env_uses_select_autoescape(schema):
+    env = CGenerator(schema).env
+    assert callable(env.autoescape)
+    assert env.autoescape("page.html") is True
+    assert env.autoescape("doc.xml") is True
+    assert env.autoescape("header.h.jinja") is False
+    assert env.autoescape("source.c.jinja") is False
+    assert env.autoescape("CMakeLists.txt.jinja") is False

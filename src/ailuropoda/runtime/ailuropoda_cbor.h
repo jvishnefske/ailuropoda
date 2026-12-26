@@ -11,8 +11,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef AILUROPODA_TINYCBOR_HEADER
-#include AILUROPODA_TINYCBOR_HEADER
+#ifdef AILUROPODA_TINYCBOR_PREFIX
+#include <tinycbor/cbor.h>
 #else
 #include <cbor.h>
 #endif

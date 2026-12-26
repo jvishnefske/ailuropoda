@@ -131,7 +131,7 @@ static float half_to_float(uint16_t half)
 CborError ailuropoda_encode_float(CborEncoder *encoder, float value)
 {
     uint16_t half = 0x7e00u;
-    if (value != value || float_to_half(value, &half)) {
+    if (isnan(value) || float_to_half(value, &half)) {
         return cbor_encode_half_float(encoder, &half);
     }
     return cbor_encode_float(encoder, value);
@@ -139,7 +139,7 @@ CborError ailuropoda_encode_float(CborEncoder *encoder, float value)
 
 CborError ailuropoda_encode_double(CborEncoder *encoder, double value)
 {
-    if (value != value) {
+    if (isnan(value)) {
         return ailuropoda_encode_float(encoder, (float)value);
     }
     if (value > DBL_MAX) {
