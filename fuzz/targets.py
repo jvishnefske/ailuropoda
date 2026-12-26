@@ -114,7 +114,7 @@ def write_seeds(keys: str) -> int:
         selector = bytes([types.index(loaded.messages[name].c_name)])
         for value in values:
             data = selector + model.canonical(name, value)
-            (corpus / hashlib.sha1(data).hexdigest()).write_bytes(data)
+            (corpus / hashlib.sha256(data).hexdigest()).write_bytes(data)
             count += 1
     return count
 
