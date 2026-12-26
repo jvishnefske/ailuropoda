@@ -1,7 +1,7 @@
 # Merge gates. Tests, Coverage, Format and Lint run in the Nix dev shell, so
 # every tool version (python, protoc, ruff, gcc, cmake, tinycbor, shellcheck)
 # is pinned by flake.lock. Package installs the built wheel with pip, with
-# versions pinned by constraints-ci.txt. Actions are pinned by commit SHA.
+# versions and wheel hashes pinned by requirements-ci.txt. Actions are pinned by commit SHA.
 name: CI
 
 on:
@@ -63,8 +63,6 @@ jobs:
   package:
     name: Package
     runs-on: ubuntu-24.04
-    env:
-      PIP_CONSTRAINT: ${{ github.workspace }}/constraints-ci.txt
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -72,7 +70,11 @@ jobs:
           python-version: "3.9" # the oldest supported interpreter
       # Build the wheel, install it, and run the installed entry points. No
       # protoc is installed: the one bundled with grpcio-tools must be found.
-      - run: python -m pip install build
-      - run: python -m build
-      - run: python -m pip install dist/ailuropoda-*.whl
+      - run: python -m pip install --only-binary :all: --require-hashes -r requirements-ci.txt
+      - run: python -m build --no-isolation --wheel
+      - run: |
+          wheel=(dist/ailuropoda-*.whl)
+          hash=$(sha256sum "${wheel[0]}" | cut -d' ' -f1)
+          printf '%s --hash=sha256:%s\n' "${wheel[0]}" "$hash" > dist/wheel-req.txt
+          python -m pip install --only-binary :all: --require-hashes --no-deps -r dist/wheel-req.txt
       - run: scripts/package-smoke.sh

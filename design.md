@@ -106,7 +106,8 @@ Status "verified" means the named tests pass in CI.
 - Line and branch coverage of the Python package is gated in CI
   (`COVERAGE_FLOOR` in the Makefile).
 - Tool versions are pinned: `flake.lock` for the Nix dev shell,
-  `constraints-ci.txt` for the pip-based Package job, commit SHAs for actions.
+  `requirements-ci.txt` (with wheel hashes) for the pip-based CI jobs,
+  `uv.lock` for Python dependencies, commit SHAs for actions.
 
 ## Known limits
 
