@@ -9,7 +9,7 @@ import math
 import re
 from pathlib import Path
 
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from . import __version__
 from .schema import Cardinality, Enum, Field, File, Kind, Message, Schema, SchemaError, TypeRef
@@ -74,6 +74,7 @@ class CGenerator:
         self.keys = keys
         self.env = Environment(
             loader=FileSystemLoader(TEMPLATE_DIR),
+            autoescape=select_autoescape(["html", "htm", "xml"]),
             keep_trailing_newline=True,
             trim_blocks=True,
             undefined=StrictUndefined,
