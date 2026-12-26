@@ -119,9 +119,9 @@ Python 3.9 or later. The package depends on `protobuf`, `jinja2` and
 
 The generated C code needs a C99 compiler and TinyCBOR. It is tested against
 TinyCBOR 0.6.1 as packaged by nixpkgs. It includes `<cbor.h>`, the path
-TinyCBOR's pkg-config file sets up; define `AILUROPODA_TINYCBOR_HEADER`
-(for example `-DAILUROPODA_TINYCBOR_HEADER='<tinycbor/cbor.h>'`) if your
-copy is installed differently.
+TinyCBOR's pkg-config file sets up; define `AILUROPODA_TINYCBOR_PREFIX` to
+include `<tinycbor/cbor.h>` instead, or pass `-I<dir>` pointing at the
+directory containing `cbor.h`.
 
 ## Command line
 

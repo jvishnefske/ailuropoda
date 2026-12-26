@@ -46,6 +46,17 @@ def test_generated_code_compiles_without_sanitizers_at_o2(number_build, tmp_path
         run(["gcc", *flags, "-c", source, "-o", tmp_path / "out.o"])
 
 
+def test_tinycbor_prefix_include_compiles(number_build, tmp_path):
+    """Defining AILUROPODA_TINYCBOR_PREFIX selects <tinycbor/cbor.h>."""
+    directory = number_build.directory
+    include_root = tmp_path / "inc"
+    include_root.mkdir()
+    cbor_dir = next(Path(flag[2:]) for flag in tinycbor_flags("--cflags") if flag.startswith("-I"))
+    (include_root / "tinycbor").symlink_to(cbor_dir)
+    flags = ["-std=c99", *WARNINGS, "-DAILUROPODA_TINYCBOR_PREFIX", f"-I{directory}", f"-I{include_root}"]
+    run(["gcc", *flags, "-c", directory / "ailuropoda_cbor.c", "-o", tmp_path / "runtime.o"])
+
+
 def test_readme_example_builds_and_prints_the_documented_output(tmp_path):
     examples = HERE.parent.parent / "examples"
     assert main([str(examples / "telemetry.proto"), "-o", str(tmp_path), "--no-cmake"]) == 0
