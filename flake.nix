@@ -37,6 +37,7 @@
             pkgs.protobuf
             pkgs.cmake
             pkgs.gcc
+            pkgs.gcovr
             pkgs.pkg-config
             pkgs.tinycbor
           ];
