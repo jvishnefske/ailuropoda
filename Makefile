@@ -7,8 +7,12 @@ COVERAGE_FLOOR = 100
 test:
 	python -m pytest
 
+# Python: coverage.xml (Cobertura). C: the gcov-instrumented builds of the integration tests,
+# kept under build/pytest, reported by gcovr as coverage-c.xml (SonarQube generic format).
 coverage:
-	python -m pytest --cov=ailuropoda --cov-report=term-missing --cov-report=xml --cov-fail-under=$(COVERAGE_FLOOR)
+	rm -rf build/pytest && mkdir -p build
+	AILUROPODA_C_COVERAGE=1 python -m pytest --basetemp=build/pytest --cov=ailuropoda --cov-report=term-missing --cov-report=xml --cov-fail-under=$(COVERAGE_FLOOR)
+	gcovr --root . --filter src/ailuropoda/runtime/ --filter examples/ --txt --sonarqube coverage-c.xml build/pytest
 
 lint:
 	ruff check .
@@ -44,4 +48,4 @@ fuzz:
 	done
 
 clean:
-	rm -rf .coverage coverage.xml htmlcov .pytest_cache .ruff_cache .hypothesis build dist generated_cbor src/*.egg-info fuzz/build fuzz/work fuzz/artifacts
+	rm -rf .coverage coverage.xml coverage-c.xml htmlcov .pytest_cache .ruff_cache .hypothesis build dist generated_cbor src/*.egg-info fuzz/build fuzz/work fuzz/artifacts

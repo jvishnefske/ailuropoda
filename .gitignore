@@ -36,6 +36,7 @@ MANIFEST
 .pytest_cache/
 .ruff_cache/
 coverage.xml
+coverage-c.xml
 htmlcov/
 generated_cbor/
 result

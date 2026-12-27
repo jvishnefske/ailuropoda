@@ -61,6 +61,8 @@ addopts = ["--import-mode=importlib"]
 [tool.coverage.run]
 source = ["ailuropoda"]
 branch = true
+# Repo-relative paths in coverage.xml, so SonarCloud can match them to files.
+relative_files = true
 
 [tool.ruff]
 line-length = 120

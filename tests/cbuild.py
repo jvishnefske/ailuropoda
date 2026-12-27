@@ -24,6 +24,12 @@ from support import PROTOS, SCHEMA_FILES
 WARNINGS = ["-Wall", "-Wextra", "-Werror", "-Wpedantic", "-Wshadow", "-Wconversion"]
 SANITIZE = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer", "-g"]
 
+# `make coverage` sets AILUROPODA_C_COVERAGE: every C build then has gcov instrumentation, and
+# the runtime is compiled from its source in the package (byte for byte what write_outputs
+# copies out), so gcovr can attribute its coverage to src/ailuropoda/runtime/.
+C_COVERAGE = ["--coverage"] if os.environ.get("AILUROPODA_C_COVERAGE") else []
+RUNTIME_SOURCE = Path(__file__).resolve().parent.parent / "src" / "ailuropoda" / "runtime"
+
 # CborError constants the tests refer to; their values are read from the
 # installed TinyCBOR by a small C program, not hard-coded.
 ERROR_NAMES = [
@@ -216,6 +222,7 @@ def compile_c(source: Path, output: Path, include: Path, extra: list[str] = ()) 
             "-std=c99",
             *WARNINGS,
             *SANITIZE,
+            *C_COVERAGE,
             *extra,
             f"-I{include}",
             *tinycbor_flags("--cflags"),
@@ -228,7 +235,18 @@ def compile_c(source: Path, output: Path, include: Path, extra: list[str] = ()) 
 
 
 def link(objects: list[Path], output: Path) -> None:
-    run(["gcc", *SANITIZE, *objects, *tinycbor_flags("--libs"), "-o", output])
+    run(["gcc", *SANITIZE, *C_COVERAGE, *objects, *tinycbor_flags("--libs"), "-o", output])
+
+
+def c_source(directory: Path, name: str) -> Path:
+    """The file to compile for generated output ``name``: the runtime's package source when
+    measuring C coverage, otherwise what was written to ``directory``."""
+    written = directory / name
+    packaged = RUNTIME_SOURCE / name
+    if C_COVERAGE and packaged.is_file():
+        assert packaged.read_bytes() == written.read_bytes(), f"{name} differs from the packaged runtime"
+        return packaged
+    return written
 
 
 def build_all(keys: str, directory: Path) -> Build:
@@ -241,7 +259,7 @@ def build_all(keys: str, directory: Path) -> Build:
     for name in sorted(outputs):
         if name.endswith(".c"):
             target = directory / (name.replace("/", "_") + ".o")
-            compile_c(directory / name, target, directory)
+            compile_c(c_source(directory, name), target, directory)
             objects.append(target)
 
     types = sorted(m.c_name for m in schema.messages.values())

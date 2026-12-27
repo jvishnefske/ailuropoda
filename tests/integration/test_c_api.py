@@ -9,7 +9,7 @@ from pathlib import Path
 import cbor2
 
 from ailuropoda.cli import main
-from cbuild import SANITIZE, WARNINGS, compile_c, link, run, tinycbor_flags
+from cbuild import C_COVERAGE, SANITIZE, WARNINGS, compile_c, link, run, tinycbor_flags
 
 HERE = Path(__file__).parent
 
@@ -61,7 +61,7 @@ def test_readme_example_builds_and_prints_the_documented_output(tmp_path):
     examples = HERE.parent.parent / "examples"
     assert main([str(examples / "telemetry.proto"), "-o", str(tmp_path), "--no-cmake"]) == 0
     sources = [tmp_path / "telemetry.cbor.c", tmp_path / "ailuropoda_cbor.c", examples / "main.c"]
-    flags = ["-std=c99", *WARNINGS, *SANITIZE, f"-I{tmp_path}", *tinycbor_flags("--cflags")]
+    flags = ["-std=c99", *WARNINGS, *SANITIZE, *C_COVERAGE, f"-I{tmp_path}", *tinycbor_flags("--cflags")]
     run(["gcc", *flags, *sources, *tinycbor_flags("--libs"), "-o", tmp_path / "example"])
     encoded, summary = run([tmp_path / "example"]).stdout.splitlines()
     assert encoded == "a40107026662 6f696c6572 0382f93e00f9c080 0401".replace(" ", "")
