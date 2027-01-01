@@ -8,7 +8,7 @@ on:
   push:
     branches: ["main"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "scratch/cfam-base"]
     # ready_for_review re-runs the checks, including the SonarCloud scan, when a draft is marked ready.
     types: [opened, synchronize, reopened, ready_for_review]
 
