@@ -8,11 +8,13 @@ test:
 	python -m pytest
 
 # Python: coverage.xml (Cobertura). C: the gcov-instrumented builds of the integration tests,
-# kept under build/pytest, reported by gcovr as coverage-c.xml (SonarQube generic format).
+# kept under build/pytest, reported by gcovr as coverage-c.xml (SonarQube generic format), for
+# the runtime, the example and the C integration test (a SonarCloud source: its C analyzer
+# ignores sonar.tests, and a source missing from the report counts as wholly uncovered).
 coverage:
 	rm -rf build/pytest && mkdir -p build
 	AILUROPODA_C_COVERAGE=1 python -m pytest --basetemp=build/pytest --cov=ailuropoda --cov-report=term-missing --cov-report=xml --cov-fail-under=$(COVERAGE_FLOOR)
-	gcovr --root . --filter src/ailuropoda/runtime/ --filter examples/ --txt --sonarqube coverage-c.xml build/pytest
+	gcovr --root . --filter src/ailuropoda/runtime/ --filter examples/ --filter tests/integration/c/ --txt --sonarqube coverage-c.xml build/pytest
 
 lint:
 	ruff check .
