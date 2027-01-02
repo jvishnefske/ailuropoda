@@ -59,7 +59,8 @@ static CborError encode_error_(uint8_t *buffer, size_t size, const void *msg,
 
 static void test_scalars(void)
 {
-    demo_Scalars in, out;
+    demo_Scalars in;
+    demo_Scalars out;
     init_demo_Scalars(&in);
     CHECK(sizeof(in.f_string) == 17);
     CHECK(sizeof(in.f_bytes.bytes) == 8);
@@ -122,7 +123,8 @@ static void test_scalars(void)
 
 static void test_optionals(void)
 {
-    demo_Optionals in, out;
+    demo_Optionals in;
+    demo_Optionals out;
     init_demo_Optionals(&in);
     ROUND_TRIP(demo_Optionals, &in, &out);
     CHECK(!out.has_o_int32 && !out.has_o_string && !out.has_o_point && !out.has_o_bytes);
@@ -152,7 +154,8 @@ static void test_optionals(void)
 
 static void test_repeated(void)
 {
-    demo_Repeats in, out;
+    demo_Repeats in;
+    demo_Repeats out;
     uint8_t buffer[512];
     init_demo_Repeats(&in);
     in.r_int32_count = 4;
@@ -195,7 +198,8 @@ static void test_repeated(void)
 
 static void test_maps(void)
 {
-    demo_Maps in, out;
+    demo_Maps in;
+    demo_Maps out;
     uint8_t buffer[512];
     init_demo_Maps(&in);
     /* entries in arbitrary order: the encoder writes them sorted */
@@ -271,7 +275,8 @@ static void test_maps(void)
 
 static void test_oneof(void)
 {
-    demo_Choice in, out;
+    demo_Choice in;
+    demo_Choice out;
     uint8_t buffer[64];
     init_demo_Choice(&in);
     CHECK(in.which_value == demo_Choice_value_NOT_SET);
@@ -320,9 +325,12 @@ static void test_oneof(void)
 
 static void test_nested_and_well_known(void)
 {
-    demo_Outer in, out;
-    demo_Keywords keywords_in, keywords_out;
-    demo_Empty empty_in, empty_out;
+    demo_Outer in;
+    demo_Outer out;
+    demo_Keywords keywords_in;
+    demo_Keywords keywords_out;
+    demo_Empty empty_in;
+    demo_Empty empty_out;
     init_demo_Outer(&in);
     in.has_inner = true;
     in.inner.mode = demo_Outer_Inner_Mode_MODE_ON;
@@ -381,7 +389,8 @@ static void test_invalid_strings_are_not_encoded(void)
 
 static void test_proto2_defaults_and_required(void)
 {
-    legacy_v1_Record in, out;
+    legacy_v1_Record in;
+    legacy_v1_Record out;
     init_legacy_v1_Record(&in);
     CHECK(!in.has_count && in.count == -7);
     CHECK(!in.has_unit && strcmp(in.unit, "m/s") == 0);
@@ -421,7 +430,8 @@ static void test_proto2_defaults_and_required(void)
 
 static void test_editions(void)
 {
-    ed_Edition in, out;
+    ed_Edition in;
+    ed_Edition out;
     init_ed_Edition(&in);
     CHECK(in.with_default == 42 && !in.has_with_default);
     CHECK(in.closed == ed_Closed_CLOSED_ONE);

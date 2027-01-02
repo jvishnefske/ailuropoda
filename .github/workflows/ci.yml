@@ -97,6 +97,58 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
       - run: nix flake check
       - run: nix develop -c make lint
+      # SonarCloud's CFamily analyzer disregards sonar.tests, so C and C++ test code must be
+      # listed in sonar.sources. Fails when a tracked file is in both sets (the scan stops),
+      # in neither (never analysed), or is a C/C++ file in the test set.
+      - name: SonarCloud scope split
+        run: |
+          python3 - <<'PY'
+          import re, subprocess, sys
+          props, logical = {}, ""
+          for raw in open("sonar-project.properties", encoding="utf-8").read().splitlines():
+              line = raw.strip()
+              if not logical and (not line or line.startswith(("#", "!"))):
+                  continue
+              if line.endswith("\\"):
+                  logical += line[:-1]
+                  continue
+              key, _, value = (logical + line).partition("=")
+              props[key.strip()], logical = value.strip(), ""
+          def items(key):
+              return [i.strip() for i in props.get(key, "").split(",") if i.strip()]
+          def rx(pattern):
+              out = re.escape(pattern).replace(r"\*\*/", "(?:.*/)?").replace(r"\*\*", ".*")
+              return re.compile(out.replace(r"\*", "[^/]*").replace(r"\?", "[^/]") + r"\Z")
+          def under(path, roots):
+              return any(r.rstrip("/") in ("", ".") or path == r.rstrip("/")
+                         or path.startswith(r.rstrip("/") + "/") for r in roots)
+          def kept(path):
+              sets = []
+              for name, roots, incl, excl in (
+                  ("main", "sonar.sources", "sonar.inclusions", "sonar.exclusions"),
+                  ("test", "sonar.tests", "sonar.test.inclusions", "sonar.test.exclusions"),
+              ):
+                  inc = [rx(p) for p in items(incl)]
+                  if (under(path, items(roots)) and (not inc or any(r.match(path) for r in inc))
+                          and not any(rx(p).match(path) for p in items(excl))):
+                      sets.append(name)
+              return sets
+          cfamily = (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".ino", ".ipp", ".tpp", ".inl")
+          listing = subprocess.run(["git", "ls-files", "--stage", "-z"], check=True,
+                                   capture_output=True, text=True).stdout
+          bad = []
+          for entry in filter(None, listing.split("\0")):
+              meta, _, path = entry.partition("\t")
+              if meta.split()[0] == "160000":
+                  continue  # submodule: the scanner does not descend into it
+              sets = kept(path)
+              if len(sets) != 1:
+                  bad.append(f"{path}: in {' and '.join(sets) or 'neither set'}")
+              elif path.lower().endswith(cfamily) and sets != ["main"]:
+                  bad.append(f"{path}: C/C++ in the test set, which the CFamily analyzer skips")
+          print("\n".join(bad) or "every tracked file is indexed exactly once")
+          sys.exit(1 if bad else 0)
+          PY
 
   package:
     name: Package
